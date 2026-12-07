@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Local databases
+*.sqlite3
+
+# Frontend build
+bin/
+app/static/css/app.css
+
+# Editors and OS
+.DS_Store
+.claude/settings.local.json
