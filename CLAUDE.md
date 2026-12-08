@@ -5,6 +5,7 @@
 - Мова спілкування й нотаток: українська.
 - Git: користувач `it_ua`, noreply-email, SSH-ключ `~/.ssh/it_ua_ed25519` (усе в локальному конфігу репозиторію). `origin`: `git@github.com:it-ua/FlaskApp.git`.
 - Коміт і push лише на прохання користувача.
+- Коміти, які робить Claude, мають підпис (`Co-Authored-By`), щоб відрізнятися від комітів користувача.
 
 ## Узгоджені рішення (2026-12-05)
 
@@ -108,3 +109,18 @@ FlaskApp/
 ## Ще обговорити
 
 - Етапи реалізації
+
+## Стан (2026-12-07)
+
+- Гілка `feature/scaffold`, закомічена й запушена, PR ще нема. Етап 1 (каркас): фабрика, конфігурація, розширення, `/health`, `.env.example` реалізовані, `uv run poe check` зелений. **Реалізація чекає ревью користувача.**
+- Підтверджено: без `APP_ENV` запускається production; Prod не стартує з вимкненим CSRF чи слабким ключем і працює тільки на PostgreSQL; тести беруть лише `TEST_DATABASE_URL`; `/health` відкритий; драйвер psycopg 3.
+- Далі в етапі 1: `compose.yaml` з PostgreSQL, збірка Tailwind, CI.
+- `gh`: другий акаунт `it-ua` користувач додає сам; команди для FlaskApp виконувати з `GH_TOKEN=$(gh auth token --user it-ua)`, активний акаунт не перемикати.
+- Спілкуватися на «ти».
+
+### Продовження на іншому комп'ютері
+
+- `git clone git@github.com:it-ua/FlaskApp.git`, потім `git switch feature/scaffold`.
+- Локальний конфіг репозиторію не клонується: заново задати `user.name`, noreply `user.email` і `core.sshCommand` з ключем `it_ua`.
+- `uv sync`, `cp .env.example .env` (вписати свій `SECRET_KEY`), `uv run poe check`.
+

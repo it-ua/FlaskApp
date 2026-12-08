@@ -1,0 +1,48 @@
+[project]
+name = "flaskapp"
+version = "0.1.0"
+description = "Flask web application: user management and authentication"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "flask>=3.1.3",
+    "flask-login>=0.6.3",
+    "flask-mail>=0.10.0",
+    "flask-migrate>=4.1.0",
+    "flask-sqlalchemy>=3.1.1",
+    "flask-wtf>=1.3.0",
+    "psycopg[binary]>=3.3.9",
+    "pydantic-settings>=2.16.4",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+
+[tool.pyright]
+include = ["app", "tests"]
+venvPath = "."
+venv = ".venv"
+
+[tool.poe.tasks]
+lint = { cmd = "ruff check .", help = "Lint" }
+format = { cmd = "ruff format .", help = "Format code" }
+format-check = { cmd = "ruff format --check .", help = "Check formatting" }
+types = { cmd = "pyright", help = "Type check" }
+test = { cmd = "pytest", help = "Run tests" }
+check = { sequence = ["format-check", "lint", "types", "test"], help = "Run all checks" }
+
+[dependency-groups]
+dev = [
+    "ipython>=9.19.1",
+    "poethepoet>=0.49.0",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
