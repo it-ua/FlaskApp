@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from app import create_app
@@ -159,3 +161,14 @@ def test_password_min_length_default():
 def test_password_min_length_from_environment(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("PASSWORD_MIN_LENGTH", "15")
     assert create_app("testing").config["PASSWORD_MIN_LENGTH"] == 15
+
+
+# --- .env.example ---
+
+
+def test_env_example_builds_database_url_from_postgres_variables(tmp_path: Path):
+    """DATABASE_URL in .env.example is composed with ${VAR}; python-dotenv must expand it."""
+    example = Path(__file__).parent.parent / ".env.example"
+    (tmp_path / ".env").write_text(example.read_text())
+    config = create_app("development").config
+    assert config["SQLALCHEMY_DATABASE_URI"] == "postgresql+psycopg://postgres:passwd@127.0.0.1:15432/db"

@@ -1,14 +1,7 @@
-import pytest
 from flask import Flask
 from sqlalchemy import text
 
-from app import create_app
 from app.extensions import db
-
-
-@pytest.fixture
-def app() -> Flask:
-    return create_app("testing")
 
 
 def test_extensions_are_initialised(app: Flask):
