@@ -36,6 +36,8 @@ format = { cmd = "ruff format .", help = "Format code" }
 format-check = { cmd = "ruff format --check .", help = "Check formatting" }
 types = { cmd = "pyright", help = "Type check" }
 test = { cmd = "pytest", help = "Run tests" }
+css = { cmd = "scripts/tailwind.sh build", help = "Build app/static/css/app.css (Tailwind + daisyUI)" }
+css-watch = { cmd = "scripts/tailwind.sh watch", help = "Rebuild CSS on changes" }
 check = { sequence = ["format-check", "lint", "types", "test"], help = "Run all checks" }
 
 [dependency-groups]
