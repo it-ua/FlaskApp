@@ -3,14 +3,18 @@
 import re
 from datetime import datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from sqlalchemy import CheckConstraint, Enum, String
-from sqlalchemy.orm import Mapped, mapped_column, validates
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from app.extensions import db, login_manager
 from app.models.base import Model, UTCDateTime
+
+if TYPE_CHECKING:
+    from app.models.token import Token
 
 NAME_PATTERN = re.compile(r"[a-z0-9._-]{3,32}")
 EMAIL_MAX_LENGTH = 254
@@ -54,6 +58,11 @@ class User(Model):
     last_failed_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     password_reset_requested_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+    # passive_deletes: the database removes the tokens (ON DELETE CASCADE)
+    tokens: Mapped[list[Token]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
 
     @validates("name")
     def _normalize_name(self, key: str, value: str) -> str:

@@ -1,12 +1,22 @@
 """Base class of all models: id and UTC timestamps."""
 
+import sqlite3
 from datetime import UTC, datetime
 from typing import Any, Self
 
-from sqlalchemy import DateTime, Dialect, Identity, TypeDecorator, func, select
+from sqlalchemy import DateTime, Dialect, Engine, Identity, TypeDecorator, event, func, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.extensions import Base, db
+
+
+@event.listens_for(Engine, "connect")
+def _enable_sqlite_foreign_keys(dbapi_connection: Any, connection_record: Any) -> None:
+    """SQLite ignores foreign keys unless asked; PostgreSQL always enforces them."""
+    if isinstance(dbapi_connection, sqlite3.Connection):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 
 def utcnow() -> datetime:
