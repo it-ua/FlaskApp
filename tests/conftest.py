@@ -1,3 +1,4 @@
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -18,6 +19,11 @@ CONFIG_VARIABLES = (
 )
 
 
+# Set TEST_DATABASE_URL to run the suite on PostgreSQL (on demand, not in CI). It is read once here, because
+# every test starts without it (see below) and only the `app` fixture hands it back.
+CI_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+
+
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Tests must not depend on the developer's shell or local .env file."""
@@ -27,7 +33,9 @@ def isolated_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
 
 
 @pytest.fixture
-def app() -> Iterator[Flask]:
+def app(monkeypatch: pytest.MonkeyPatch) -> Iterator[Flask]:
+    if CI_DATABASE_URL:
+        monkeypatch.setenv("TEST_DATABASE_URL", CI_DATABASE_URL)
     app = create_app("testing")
     yield app
     # Close pooled connections (SQLite in-memory otherwise gives ResourceWarning).

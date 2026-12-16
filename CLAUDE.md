@@ -77,7 +77,7 @@ FlaskApp/
 - **Dev:** зручно розробляти й дебажити, PostgreSQL у Docker.
 - **Prod:** нічого зайвого, максимальна безпека; застосунок і PostgreSQL у Docker.
 - CSRF увімкнений за замовчуванням; у Dev і Test можна вимкнути, у Prod вимикача немає.
-- CI: додатковий прогін тестів і міграцій на PostgreSQL (`TEST_DATABASE_URL`).
+- CI: lint, типи й тести на SQLite, `pip-audit`, перевірка секретів. Integration-тести на PostgreSQL (`TEST_DATABASE_URL`) запускаються окремо, за бажанням, не в CI.
 
 ## Git-процес (узгоджено)
 
@@ -110,11 +110,10 @@ FlaskApp/
 
 - Етапи реалізації
 
-## Стан (2026-12-07)
+## Стан (2026-12-16)
 
-- Гілка `feature/scaffold`, закомічена й запушена, PR ще нема. Етап 1 (каркас): фабрика, конфігурація, розширення, `/health`, `.env.example` реалізовані, `uv run poe check` зелений. **Реалізація чекає ревью користувача.**
+- Гілка `feature/scaffold`. Етап 1 (каркас) завершений: фабрика, конфігурація, розширення, `/health`, `.env.example`, `compose.yaml` з PostgreSQL 19, збірка Tailwind 4.3.5 + daisyUI 5.8.3 (`uv run poe css`), CI (`check`, `audit`, `secrets`). `uv run poe check` зелений. Далі: push і PR у `main`.
 - Підтверджено: без `APP_ENV` запускається production; Prod не стартує з вимкненим CSRF чи слабким ключем і працює тільки на PostgreSQL; тести беруть лише `TEST_DATABASE_URL`; `/health` відкритий; драйвер psycopg 3.
-- Далі в етапі 1: `compose.yaml` з PostgreSQL, збірка Tailwind, CI.
 - `gh`: другий акаунт `it-ua` користувач додає сам; команди для FlaskApp виконувати з `GH_TOKEN=$(gh auth token --user it-ua)`, активний акаунт не перемикати.
 - Спілкуватися на «ти».
 
