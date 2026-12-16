@@ -1,0 +1,117 @@
+"""User account: login name and email, role, password, state, sessions."""
+
+import re
+from datetime import datetime
+from enum import StrEnum
+
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
+from sqlalchemy import CheckConstraint, Enum, String
+from sqlalchemy.orm import Mapped, mapped_column, validates
+
+from app.extensions import db, login_manager
+from app.models.base import Model, UTCDateTime
+
+NAME_PATTERN = re.compile(r"[a-z0-9._-]{3,32}")
+EMAIL_MAX_LENGTH = 254
+PASSWORD_MAX_LENGTH = 128
+
+# argon2id with the library defaults (RFC 9106 low-memory profile)
+password_hasher = PasswordHasher()
+
+
+class Role(StrEnum):
+    USER = "user"
+    ADMIN = "admin"
+
+
+class User(Model):
+    __tablename__ = "users"
+    __table_args__ = (CheckConstraint("password_hash <> ''", name="password_hash_not_empty"),)
+
+    # Login name; sign-in accepts it or the email
+    name: Mapped[str] = mapped_column(String(32), unique=True)
+    email: Mapped[str] = mapped_column(String(EMAIL_MAX_LENGTH), unique=True)
+    role: Mapped[Role] = mapped_column(
+        Enum(
+            Role,
+            name="role",
+            # Plain VARCHAR without CHECK: a new role needs no migration; the application validates
+            native_enum=False,
+            create_constraint=False,
+            validate_strings=True,
+            length=16,
+            values_callable=lambda roles: [role.value for role in roles],
+        ),
+        default=Role.USER,
+    )
+    # NULL until the user sets a password from the invitation link
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    is_blocked: Mapped[bool] = mapped_column(default=False)
+    # Part of the session id: increasing it ends every session of the user
+    session_version: Mapped[int] = mapped_column(default=1)
+    failed_logins: Mapped[int] = mapped_column(default=0)
+    last_failed_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    password_reset_requested_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+    @validates("name")
+    def _normalize_name(self, key: str, value: str) -> str:
+        value = value.strip().lower()
+        if not NAME_PATTERN.fullmatch(value):
+            raise ValueError("name: 3-32 characters, a-z 0-9 . _ -")
+        return value
+
+    @validates("email")
+    def _normalize_email(self, key: str, value: str) -> str:
+        value = value.strip().lower()
+        local, at, domain = value.partition("@")
+        if not (local and at and domain) or len(value) > EMAIL_MAX_LENGTH:
+            raise ValueError("invalid email")
+        return value
+
+    @property
+    def is_activated(self) -> bool:
+        return self.password_hash is not None
+
+    # Flask-Login interface (instead of UserMixin, whose is_active is always True)
+    is_authenticated = True
+    is_anonymous = False
+
+    @property
+    def is_active(self) -> bool:  # inactive users cannot log in
+        return self.is_activated and not self.is_blocked
+
+    def get_id(self) -> str:
+        return f"{self.id}:{self.session_version}"
+
+    def end_all_sessions(self) -> None:
+        self.session_version += 1
+
+    def set_password(self, password: str) -> None:
+        """Hash and store; the minimal length is checked by the caller (it is configurable)."""
+        if not password or len(password) > PASSWORD_MAX_LENGTH:
+            raise ValueError(f"password must be 1-{PASSWORD_MAX_LENGTH} characters")
+        self.password_hash = password_hasher.hash(password)
+
+    def check_password(self, password: str) -> bool:
+        if not self.password_hash or not password or len(password) > PASSWORD_MAX_LENGTH:
+            return False
+        try:
+            password_hasher.verify(self.password_hash, password)
+        except VerificationError, InvalidHashError:
+            return False
+        if password_hasher.check_needs_rehash(self.password_hash):
+            self.password_hash = password_hasher.hash(password)
+        return True
+
+
+@login_manager.user_loader
+def load_user(session_id: str) -> User | None:
+    user_id, separator, version = session_id.partition(":")
+    if not (separator and user_id.isdigit() and version.isdigit()):
+        return None
+    user = db.session.get(User, int(user_id))
+    if user is None or user.session_version != int(version) or not user.is_active:
+        return None
+    return user

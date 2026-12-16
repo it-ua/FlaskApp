@@ -1,0 +1,49 @@
+"""Base class of all models: id and UTC timestamps."""
+
+from datetime import UTC, datetime
+from typing import Self
+
+from sqlalchemy import DateTime, Dialect, Identity, TypeDecorator, func, select
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.extensions import Base, db
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class UTCDateTime(TypeDecorator[datetime]):
+    """Timezone-aware UTC datetime on every database (SQLite drops the zone)."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            raise ValueError("naive datetime: use datetime.now(UTC)")
+        return value.astimezone(UTC)
+
+    def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        if value is None:
+            return None
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+class Model(Base):
+    __abstract__ = True
+
+    # IDENTITY (not SERIAL) on PostgreSQL; first column of every table
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True, sort_order=-1)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, sort_order=1)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow, sort_order=1)
+
+    @classmethod
+    def get(cls, id_: int) -> Self | None:
+        return db.session.get(cls, id_)
+
+    @classmethod
+    def count(cls) -> int:
+        return db.session.scalar(select(func.count()).select_from(cls)) or 0

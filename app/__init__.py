@@ -1,5 +1,6 @@
 from flask import Flask
 
+import app.models  # noqa: F401  (registers the tables and the user loader)
 from app import security
 from app.config import load_config
 from app.extensions import csrf, db, login_manager, mail, migrate
