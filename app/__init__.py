@@ -1,5 +1,6 @@
 from flask import Flask
 
+from app import security
 from app.config import load_config
 from app.extensions import csrf, db, login_manager, mail, migrate
 from app.views import main
@@ -15,6 +16,7 @@ def create_app(env: str | None = None) -> Flask:
     login_manager.init_app(app)
     csrf.init_app(app)
     mail.init_app(app)
+    security.init_app(app)
 
     app.register_blueprint(main.bp)
 

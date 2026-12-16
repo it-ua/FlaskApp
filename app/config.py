@@ -35,6 +35,9 @@ class Settings(EnvSettings):
             "SESSION_COOKIE_HTTPONLY": True,
             "SESSION_COOKIE_SAMESITE": "Lax",
             "PASSWORD_MIN_LENGTH": self.password_min_length,
+            "TRUSTED_HOSTS": None,
+            "HSTS": False,
+            "BEHIND_PROXY": False,
         }
 
 
@@ -70,7 +73,16 @@ class DevelopmentSettings(Settings):
 class ProductionSettings(Settings):
     secret_key: SecretStr
     database_url: SecretStr
+    # Comma-separated host names the site answers to, e.g. "example.com,www.example.com"
+    allowed_hosts: str
     csrf_enabled: bool = True
+
+    @field_validator("allowed_hosts")
+    @classmethod
+    def allowed_hosts_not_empty(cls, value: str) -> str:
+        if not [host for host in value.split(",") if host.strip()]:
+            raise ValueError("ALLOWED_HOSTS must name at least one host")
+        return value
 
     @field_validator("secret_key")
     @classmethod
@@ -105,6 +117,9 @@ class ProductionSettings(Settings):
             "SECRET_KEY": self.secret_key.get_secret_value(),
             "SQLALCHEMY_DATABASE_URI": self.database_url.get_secret_value(),
             "WTF_CSRF_ENABLED": True,
+            "TRUSTED_HOSTS": [host.strip() for host in self.allowed_hosts.split(",") if host.strip()],
+            "HSTS": True,
+            "BEHIND_PROXY": True,
         }
 
 
