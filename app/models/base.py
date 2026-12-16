@@ -1,7 +1,7 @@
 """Base class of all models: id and UTC timestamps."""
 
 from datetime import UTC, datetime
-from typing import Self
+from typing import Any, Self
 
 from sqlalchemy import DateTime, Dialect, Identity, TypeDecorator, func, select
 from sqlalchemy.orm import Mapped, mapped_column
@@ -30,6 +30,13 @@ class UTCDateTime(TypeDecorator[datetime]):
         if value is None:
             return None
         return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def render_migration_item(type_: str, obj: Any, autogen_context: Any) -> str | bool:
+    """Alembic hook: migrations must not import application code, which keeps changing."""
+    if type_ == "type" and isinstance(obj, UTCDateTime):
+        return "sa.DateTime(timezone=True)"
+    return False
 
 
 class Model(Base):
