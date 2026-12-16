@@ -5,6 +5,7 @@
 - Мова спілкування й нотаток: українська.
 - Git: користувач `it_ua`, noreply-email, SSH-ключ `~/.ssh/it_ua_ed25519` (усе в локальному конфігу репозиторію). `origin`: `git@github.com:it-ua/FlaskApp.git`.
 - Коміт і push лише на прохання користувача.
+- Коміти, які робить Claude, мають підпис (`Co-Authored-By`), щоб відрізнятися від комітів користувача.
 
 ## Узгоджені рішення (2026-12-05)
 
@@ -76,7 +77,7 @@ FlaskApp/
 - **Dev:** зручно розробляти й дебажити, PostgreSQL у Docker.
 - **Prod:** нічого зайвого, максимальна безпека; застосунок і PostgreSQL у Docker.
 - CSRF увімкнений за замовчуванням; у Dev і Test можна вимкнути, у Prod вимикача немає.
-- CI: додатковий прогін тестів і міграцій на PostgreSQL (`TEST_DATABASE_URL`).
+- CI: lint, типи й тести на SQLite, `pip-audit`, перевірка секретів. Integration-тести на PostgreSQL (`TEST_DATABASE_URL`) запускаються окремо, за бажанням, не в CI.
 
 ## Git-процес (узгоджено)
 
@@ -108,3 +109,17 @@ FlaskApp/
 ## Ще обговорити
 
 - Етапи реалізації
+
+## Стан (2026-12-16)
+
+- Гілка `feature/scaffold`. Етап 1 (каркас) завершений: фабрика, конфігурація, розширення, `/health`, `.env.example`, `compose.yaml` з PostgreSQL 19, збірка Tailwind 4.3.5 + daisyUI 5.8.3 (`uv run poe css`), CI (`check`, `audit`, `secrets`). `uv run poe check` зелений. Далі: push і PR у `main`.
+- Підтверджено: без `APP_ENV` запускається production; Prod не стартує з вимкненим CSRF чи слабким ключем і працює тільки на PostgreSQL; тести беруть лише `TEST_DATABASE_URL`; `/health` відкритий; драйвер psycopg 3.
+- `gh`: другий акаунт `it-ua` користувач додає сам; команди для FlaskApp виконувати з `GH_TOKEN=$(gh auth token --user it-ua)`, активний акаунт не перемикати.
+- Спілкуватися на «ти».
+
+### Продовження на іншому комп'ютері
+
+- `git clone git@github.com:it-ua/FlaskApp.git`, потім `git switch feature/scaffold`.
+- Локальний конфіг репозиторію не клонується: заново задати `user.name`, noreply `user.email` і `core.sshCommand` з ключем `it_ua`.
+- `uv sync`, `cp .env.example .env` (вписати свій `SECRET_KEY`), `uv run poe check`.
+
