@@ -2,7 +2,7 @@ from pathlib import Path
 
 from flask import Flask
 
-from app import models, security  # models: also registers the tables and the user loader
+from app import cli, models, security  # models: also registers the tables and the user loader
 from app.config import load_config
 from app.extensions import csrf, db, login_manager, mail, migrate
 from app.views import main
@@ -24,5 +24,6 @@ def create_app(env: str | None = None) -> Flask:
     security.init_app(app)
 
     app.register_blueprint(main.bp)
+    app.cli.add_command(cli.users)
 
     return app

@@ -149,3 +149,12 @@ def test_token_hashes_are_unique(user: User):
     )
     with pytest.raises(IntegrityError):
         db.session.commit()
+
+
+def test_issue_for_a_user_not_yet_saved():
+    new_user = User(name="bob", email="bob@example.com")
+    raw = Token.issue(new_user, INVITE)
+    db.session.commit()
+    token = Token.find(raw, INVITE)
+    assert token is not None
+    assert token.user is new_user

@@ -55,6 +55,9 @@ class Token(Model):
     @classmethod
     def issue(cls, user: User, purpose: TokenPurpose) -> str:
         """Create a token, replacing unused ones of the same purpose. Returns the only copy of the raw token."""
+        if user.id is None:  # a new user: needs its id for the query below
+            db.session.add(user)
+            db.session.flush()
         db.session.execute(delete(cls).where(cls.user_id == user.id, cls.purpose == purpose, cls.used_at.is_(None)))
         raw = secrets.token_urlsafe(32)
         db.session.add(
