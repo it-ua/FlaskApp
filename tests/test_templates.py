@@ -67,3 +67,16 @@ def test_favicon_is_linked_and_served(app: Flask):
     """Without the link the browser requests /favicon.ico and logs a 404."""
     assert 'rel="icon" href="/static/img/favicon.svg"' in page(app)
     assert app.test_client().get("/static/img/favicon.svg").status_code == 200
+
+
+def test_navbar_is_a_labelled_landmark_with_home_link(app: Flask):
+    html = page(app)
+    nav = re.search(r'<nav class="navbar[^"]*" aria-label="([^"]+)">(.*?)</nav>', html, re.DOTALL)
+    assert nav, "navbar must be a <nav> landmark with aria-label"
+    assert nav.group(1) == "Головна навігація"
+    assert re.search(r'<a [^>]*href="/"[^>]*>FlaskApp</a>', nav.group(2))
+
+
+def test_navbar_comes_before_main_content(app: Flask):
+    html = page(app)
+    assert html.index("<nav") < html.index("<main")

@@ -122,7 +122,7 @@ FlaskApp/
 
 ## Стан (2026-12-16)
 
-- Гілка `feature/scaffold`. Етап 1 (каркас) завершений: фабрика, конфігурація, розширення, `/health`, `.env.example`, `compose.yaml` з PostgreSQL 19, збірка Tailwind 4.3.5 + daisyUI 5.8.3 (`uv run poe css`), CI (`check`, `audit`, `secrets`). `uv run poe check` зелений. PR #1 змерджено. Етап 2 у гілці `feature/templates`.
+- Гілка `feature/scaffold`. Етап 1 (каркас) завершений: фабрика, конфігурація, розширення, `/health`, `.env.example`, `compose.yaml` з PostgreSQL 19, збірка Tailwind 4.3.5 + daisyUI 5.8.3 (`uv run poe css`), CI (`check`, `audit`, `secrets`). `uv run poe check` зелений. PR #1 змерджено. Етап 2 (шаблони й HTTP-безпека) у гілці `feature/templates`, завершений, чекає ревью PR.
 - Підтверджено: без `APP_ENV` запускається production; Prod не стартує з вимкненим CSRF чи слабким ключем і працює тільки на PostgreSQL; тести беруть лише `TEST_DATABASE_URL`; `/health` відкритий; драйвер psycopg 3.
 - `gh`: другий акаунт `it-ua` користувач додає сам; команди для FlaskApp виконувати з `GH_TOKEN=$(gh auth token --user it-ua)`, активний акаунт не перемикати.
 - Спілкуватися на «ти».
