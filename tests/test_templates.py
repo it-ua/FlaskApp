@@ -66,7 +66,8 @@ def test_htmx_request_with_foreign_csrf_token_is_rejected(app: Flask):
 def test_favicon_is_linked_and_served(app: Flask):
     """Without the link the browser requests /favicon.ico and logs a 404."""
     assert 'rel="icon" href="/static/img/favicon.svg"' in page(app)
-    assert app.test_client().get("/static/img/favicon.svg").status_code == 200
+    with app.test_client().get("/static/img/favicon.svg") as response:  # closes the served file
+        assert response.status_code == 200
 
 
 def test_navbar_is_a_labelled_landmark_with_home_link(app: Flask):

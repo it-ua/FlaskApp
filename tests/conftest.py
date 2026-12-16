@@ -43,3 +43,13 @@ def app(monkeypatch: pytest.MonkeyPatch) -> Iterator[Flask]:
     # Outside the app context: disposing inside it breaks the session teardown.
     with app.app_context():
         db.engine.dispose()
+
+
+@pytest.fixture
+def database(app: Flask) -> Iterator[None]:
+    """Fresh schema for one test; works on SQLite in memory and on TEST_DATABASE_URL."""
+    with app.app_context():
+        db.create_all()
+        yield
+        db.session.remove()
+        db.drop_all()

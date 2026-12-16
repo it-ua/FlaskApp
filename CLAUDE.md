@@ -103,6 +103,15 @@ FlaskApp/
 - Кожна вимога має тест.
 - Flask-Limiter і Redis не беремо, можливо пізніше.
 
+## Моделі (узгоджено 2026-12-16)
+
+- Спільний базовий клас: `id` (ціле, автоінкремент), `created_at`, `updated_at`; час завжди UTC з часовою зоною.
+- `User`: `name` (логін, унікальний), `email` (унікальний), обидва в нижньому регістрі; вхід за логіном або email. `role` user/admin, `password_hash` (argon2id, `NULL` = ще не активований, порожнього не буває), `is_blocked`, `session_version` (збільшення завершує всі сесії), `failed_logins`, `last_failed_login_at`, `password_reset_requested_at`, `last_login_at`.
+- `name`: 3–32 символи, `a-z 0-9 . _ -`, без `@`.
+- `Token`: `user_id`, `purpose` (invite / password_reset), `token_hash` (SHA-256), `expires_at`, `used_at`; новий токен того самого призначення анулює попередні.
+- `role` у БД: `VARCHAR(16)` без `CHECK` і без нативного enum PostgreSQL; допустимі значення перевіряє застосунок (`Role`). Нова роль не потребує міграції. Сирий SQL у проєкті не використовуємо.
+- MFA зараз не робимо, окремо пізніше.
+
 ## Запропоновано, ще не підтверджено
 
 - Агент не змінює тести лише для того, щоб вони пройшли
@@ -122,7 +131,7 @@ FlaskApp/
 
 ## Стан (2026-12-16)
 
-- Гілка `feature/scaffold`. Етап 1 (каркас) завершений: фабрика, конфігурація, розширення, `/health`, `.env.example`, `compose.yaml` з PostgreSQL 19, збірка Tailwind 4.3.5 + daisyUI 5.8.3 (`uv run poe css`), CI (`check`, `audit`, `secrets`). `uv run poe check` зелений. PR #1 змерджено. Етап 2 (шаблони й HTTP-безпека) у гілці `feature/templates`, завершений, чекає ревью PR.
+- Гілка `feature/scaffold`. Етап 1 (каркас) завершений: фабрика, конфігурація, розширення, `/health`, `.env.example`, `compose.yaml` з PostgreSQL 19, збірка Tailwind 4.3.5 + daisyUI 5.8.3 (`uv run poe css`), CI (`check`, `audit`, `secrets`). `uv run poe check` зелений. PR #1 змерджено. PR #2 (етап 2) змерджено. Етап 3 (моделі, міграції, `flask users create-admin` / `invite`) у гілці `feature/models`, завершений, чекає ревью PR. На етапі 5 CLI має друкувати повне посилання замість токена.
 - Підтверджено: без `APP_ENV` запускається production; Prod не стартує з вимкненим CSRF чи слабким ключем і працює тільки на PostgreSQL; тести беруть лише `TEST_DATABASE_URL`; `/health` відкритий; драйвер psycopg 3.
 - `gh`: другий акаунт `it-ua` користувач додає сам; команди для FlaskApp виконувати з `GH_TOKEN=$(gh auth token --user it-ua)`, активний акаунт не перемикати.
 - Спілкуватися на «ти».
