@@ -9,3 +9,9 @@ migrate = Migrate()
 login_manager = LoginManager()
 csrf = CSRFProtect()
 mail = Mail()
+
+
+@login_manager.user_loader
+def load_user(user_id: str) -> None:
+    # Placeholder until the User model (stage 3): nobody is ever logged in
+    return None
