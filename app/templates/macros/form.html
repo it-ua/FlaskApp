@@ -1,0 +1,56 @@
+{#
+  Form macros for WTForms fields, styled with daisyUI 5.
+
+  {% from "macros/form.html" import field, button, form_tag %}
+  {% call form_tag(form, url_for("auth.login")) %}
+    {{ field(form.email, autocomplete="username", autofocus=true) }}
+    {{ button("Увійти") }}
+  {% endcall %}
+#}
+
+{% set FIELD_CLASSES = {
+  "SelectField": "select",
+  "SelectMultipleField": "select",
+  "TextAreaField": "textarea",
+  "BooleanField": "checkbox",
+} %}
+
+{# One field: label, input and its errors. Extra keyword arguments become attributes of the input. #}
+{% macro field(f) %}
+  {% set base = FIELD_CLASSES.get(f.type, "input") %}
+  {% set attrs = {"class": base if base == "checkbox" else base ~ " w-full"} %}
+  {% if f.errors %}
+    {% set attrs = dict(attrs, **{
+      "class": attrs["class"] ~ " " ~ base ~ "-error",
+      "aria-invalid": "true",
+      "aria-describedby": f.id ~ "-errors",
+    }) %}
+  {% endif %}
+  {% set attrs = dict(attrs, **kwargs) %}
+  <div class="fieldset">
+    {% if base == "checkbox" %}
+      <label class="label" for="{{ f.id }}">{{ f(**attrs) }} {{ f.label.text }}</label>
+    {% else %}
+      <label class="label" for="{{ f.id }}">{{ f.label.text }}</label>
+      {{ f(**attrs) }}
+    {% endif %}
+    {% if f.errors %}
+      <ul id="{{ f.id }}-errors" class="text-error text-sm">
+        {% for error in f.errors %}<li>{{ error }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+{% endmacro %}
+
+{# kind: daisyUI button colour (primary, secondary, error, ghost...) #}
+{% macro button(text, kind="primary", type="submit") -%}
+  <button type="{{ type }}" class="btn btn-{{ kind }}">{{ text }}</button>
+{%- endmacro %}
+
+{# POST form with the CSRF token; the body comes from {% call %}. Extra keyword arguments become attributes. #}
+{% macro form_tag(form, action, method="post") -%}
+  <form method="{{ method }}" action="{{ action }}"{{ kwargs | xmlattr }}>
+    {{ form.hidden_tag() }}
+    {{ caller() }}
+  </form>
+{%- endmacro %}

@@ -12,6 +12,7 @@ POSTGRES_URL = "postgresql+psycopg://user:password@db:5432/db"
 def production_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     monkeypatch.setenv("SECRET_KEY", STRONG_KEY)
     monkeypatch.setenv("DATABASE_URL", POSTGRES_URL)
+    monkeypatch.setenv("ALLOWED_HOSTS", "example.com")
     return monkeypatch
 
 
@@ -172,3 +173,22 @@ def test_env_example_builds_database_url_from_postgres_variables(tmp_path: Path)
     (tmp_path / ".env").write_text(example.read_text())
     config = create_app("development").config
     assert config["SQLALCHEMY_DATABASE_URI"] == "postgresql+psycopg://postgres:passwd@127.0.0.1:15432/db"
+
+
+# --- allowed hosts ---
+
+
+def test_production_requires_allowed_hosts(production_env: pytest.MonkeyPatch):
+    production_env.delenv("ALLOWED_HOSTS")
+    with pytest.raises(ValueError):
+        create_app("production")
+
+
+def test_production_allowed_hosts_are_comma_separated(production_env: pytest.MonkeyPatch):
+    production_env.setenv("ALLOWED_HOSTS", "example.com, www.example.com")
+    assert create_app("production").config["TRUSTED_HOSTS"] == ["example.com", "www.example.com"]
+
+
+def test_development_and_testing_accept_any_host(development_env: pytest.MonkeyPatch):
+    assert create_app("development").config["TRUSTED_HOSTS"] is None
+    assert create_app("testing").config["TRUSTED_HOSTS"] is None

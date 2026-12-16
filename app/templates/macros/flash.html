@@ -1,0 +1,14 @@
+{# Flash messages as daisyUI alerts. Categories: info, success, warning, error. #}
+{% macro flash_messages() %}
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="mb-4 space-y-2">
+        {% for category, message in messages %}
+          <div role="alert" class="alert {{ 'alert-' ~ (category if category in ('info', 'success', 'warning', 'error') else 'info') }}">
+            <span>{{ message }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+{% endmacro %}
