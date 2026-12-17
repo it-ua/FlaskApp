@@ -1,0 +1,104 @@
+"""Sign-in and sign-out, and the rule that every page needs sign-in unless marked @public."""
+
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from typing import Any
+from urllib.parse import urlsplit
+
+import structlog
+from flask import Blueprint, Flask, current_app, flash, redirect, render_template, request, session, url_for
+from flask_login import current_user, login_user, logout_user
+from werkzeug.wrappers import Response
+
+from app.extensions import login_manager
+from app.forms.auth import LoginForm
+from app.models.base import utcnow
+from app.services.auth import authenticate
+
+bp = Blueprint("auth", __name__)
+log = structlog.get_logger("app.auth")
+
+FAILURE_MESSAGE = "Не вдалося увійти. Перевірте логін і пароль або спробуйте пізніше."
+SIGNED_IN_AT = "signed_in_at"
+
+
+def public[F: Callable[..., Any]](view: F) -> F:
+    """Open the view to visitors who are not signed in. Everything else is closed."""
+    view.is_public = True  # pyright: ignore[reportFunctionMemberAccess]
+    return view
+
+
+def is_public(endpoint: str) -> bool:
+    if endpoint == "static":
+        return True
+    return getattr(current_app.view_functions[endpoint], "is_public", False)
+
+
+def safe_next(target: str | None) -> str:
+    """Only a path on this site: no scheme, no host, no //host, no backslash or line breaks."""
+    if not target or not target.startswith("/") or target.startswith("//"):
+        return "/"
+    if any(char in target for char in "\\\r\n"):
+        return "/"
+    parts = urlsplit(target)
+    if parts.scheme or parts.netloc:
+        return "/"
+    return target
+
+
+def session_expired(lifetime: timedelta) -> bool:
+    try:
+        signed_in_at = datetime.fromisoformat(session[SIGNED_IN_AT])
+    except KeyError, TypeError, ValueError:
+        return True
+    return utcnow() - signed_in_at > lifetime
+
+
+def init_app(app: Flask) -> None:
+    # Flask-Login has no type hints; pyright infers None from its __init__
+    login_manager.login_view = "auth.login"  # pyright: ignore[reportAttributeAccessIssue]
+    login_manager.login_message = "Увійдіть, щоб відкрити цю сторінку."
+    login_manager.login_message_category = "info"
+
+    @app.before_request
+    def require_sign_in() -> Response | None:
+        if request.endpoint is None or request.endpoint == "static":  # 404, 405, files: no user, no database
+            return None
+        if current_user.is_authenticated and session_expired(app.config["SESSION_LIFETIME"]):
+            log.info("session_expired", user_id=current_user.id)
+            logout_user()
+            session.clear()
+        if is_public(request.endpoint) or current_user.is_authenticated:
+            return None
+        return login_manager.unauthorized()
+
+
+@bp.route("/login", methods=["GET", "POST"])
+@public
+def login() -> Response | str:
+    if current_user.is_authenticated:
+        return redirect(url_for("main.index"))
+    form = LoginForm()
+    error = None
+    if form.validate_on_submit():
+        attempt = authenticate(form.login.data or "", form.password.data or "")
+        if attempt.user is not None:
+            session.clear()  # nothing from before sign-in carries over
+            # No "remember me". The browser may keep the cookie (tab restore), so the limit is SESSION_LIFETIME
+            login_user(attempt.user)
+            session[SIGNED_IN_AT] = utcnow().isoformat()
+            return redirect(safe_next(request.args.get("next")))
+        error = FAILURE_MESSAGE
+    elif form.is_submitted():
+        # Field names only: messages of a custom validator could quote the typed value
+        log.info("form_invalid", form="login", fields=sorted(form.errors))
+    return render_template("auth/login.html", form=form, error=error)
+
+
+@bp.post("/logout")
+def logout() -> Response:
+    log.info("sign_out", user_id=current_user.id)
+    logout_user()
+    session.clear()
+    flash("Ви вийшли.", "info")
+    return redirect(url_for("auth.login"))

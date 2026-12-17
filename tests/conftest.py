@@ -1,12 +1,16 @@
 import os
+import re
 from collections.abc import Iterator
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
-from flask import Flask
+from flask import Flask, g
+from flask.testing import FlaskClient
 
 from app import create_app
 from app.extensions import db
+from app.models import User
 
 CONFIG_VARIABLES = (
     "APP_ENV",
@@ -17,6 +21,8 @@ CONFIG_VARIABLES = (
     "DEBUG",
     "PASSWORD_MIN_LENGTH",
     "ALLOWED_HOSTS",
+    "SESSION_LIFETIME_HOURS",
+    "LOG_LEVEL",
 )
 
 
@@ -38,6 +44,15 @@ def app(monkeypatch: pytest.MonkeyPatch) -> Iterator[Flask]:
     if CI_DATABASE_URL:
         monkeypatch.setenv("TEST_DATABASE_URL", CI_DATABASE_URL)
     app = create_app("testing")
+
+    @app.teardown_request
+    def fresh_g(_: BaseException | None) -> None:
+        # Tests keep one app context for all requests, so `g` would carry values cached by
+        # Flask-Login (the user) and Flask-WTF (the CSRF token) into the next request.
+        # A real server starts every request with a fresh `g`.
+        for name in list(g):
+            g.pop(name)
+
     yield app
     # Close pooled connections (SQLite in-memory otherwise gives ResourceWarning).
     # Outside the app context: disposing inside it breaks the session teardown.
@@ -53,3 +68,29 @@ def database(app: Flask) -> Iterator[None]:
         yield
         db.session.remove()
         db.drop_all()
+
+
+PASSWORD = "correct horse battery"
+
+
+def csrf_token(client: FlaskClient, path: str = "/login") -> str:
+    html = client.get(path).get_data(as_text=True)
+    match = re.search(r'<input[^>]*name="csrf_token"[^>]*value="([^"]+)"', html) or re.search(
+        r'<input[^>]*value="([^"]+)"[^>]*name="csrf_token"', html
+    )
+    assert match, f"no CSRF token on {path}"
+    return match.group(1)
+
+
+def sign_in(client: FlaskClient, login: str = "ann", password: str = PASSWORD, next_: str | None = None):
+    url = "/login" if next_ is None else f"/login?next={quote(next_, safe='')}"
+    return client.post(url, data={"login": login, "password": password, "csrf_token": csrf_token(client)})
+
+
+@pytest.fixture
+def user(database: None) -> User:
+    user = User(name="ann", email="ann@example.com")
+    user.set_password(PASSWORD)
+    db.session.add(user)
+    db.session.commit()
+    return user

@@ -6,20 +6,23 @@ from pathlib import Path
 
 from flask import Flask
 
+from app.views.auth import public
+
 STATIC = Path(__file__).parent.parent / "app" / "static"
 HTMX_VERSION = "4.0.2"
 
 
+# /login: a public page on the base layout (every other page needs sign-in)
 def page(app: Flask) -> str:
-    return app.test_client().get("/").get_data(as_text=True)
+    return app.test_client().get("/login").get_data(as_text=True)
 
 
 def test_htmx_is_pinned_and_local():
     assert f'version="{HTMX_VERSION}"' in (STATIC / "js" / "htmx.min.js").read_text()
 
 
-def test_index_renders_base_layout(app: Flask):
-    response = app.test_client().get("/")
+def test_public_page_renders_base_layout(app: Flask):
+    response = app.test_client().get("/login")
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert '<html lang="uk">' in html
@@ -42,14 +45,14 @@ def test_no_external_assets(app: Flask):
 
 
 def csrf_header(app: Flask, client) -> dict[str, str]:
-    html = client.get("/").get_data(as_text=True)
+    html = client.get("/login").get_data(as_text=True)
     match = re.search(r"hx-headers:inherited='([^']+)'", html)
     assert match, "body must pass the CSRF header to every htmx request"
     return json.loads(match.group(1))
 
 
 def test_htmx_request_with_csrf_header_is_accepted(app: Flask):
-    app.add_url_rule("/probe", view_func=lambda: "accepted", methods=["POST"], endpoint="probe")
+    app.add_url_rule("/probe", view_func=public(lambda: "accepted"), methods=["POST"], endpoint="probe")
     client = app.test_client()
     headers = csrf_header(app, client) | {"HX-Request": "true"}
     response = client.post("/probe", headers=headers)
@@ -57,7 +60,7 @@ def test_htmx_request_with_csrf_header_is_accepted(app: Flask):
 
 
 def test_htmx_request_with_foreign_csrf_token_is_rejected(app: Flask):
-    app.add_url_rule("/probe", view_func=lambda: "accepted", methods=["POST"], endpoint="probe")
+    app.add_url_rule("/probe", view_func=public(lambda: "accepted"), methods=["POST"], endpoint="probe")
     headers = csrf_header(app, app.test_client())
     # a different client (another session) cannot reuse the token
     assert app.test_client().post("/probe", headers=headers).status_code == 400

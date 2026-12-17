@@ -6,6 +6,7 @@ import pytest
 from flask import Flask, request
 
 from app import create_app
+from app.views.auth import public
 
 HOST = "example.com"
 
@@ -17,7 +18,9 @@ def production_app(monkeypatch: pytest.MonkeyPatch) -> Iterator[Flask]:
     monkeypatch.setenv("ALLOWED_HOSTS", HOST)
     app = create_app("production")
     app.add_url_rule(
-        "/probe", endpoint="probe", view_func=lambda: {"scheme": request.scheme, "remote_addr": request.remote_addr}
+        "/probe",
+        endpoint="probe",
+        view_func=public(lambda: {"scheme": request.scheme, "remote_addr": request.remote_addr}),
     )
     yield app
 
@@ -95,7 +98,7 @@ def test_production_ignores_addresses_added_before_the_proxy(production_app: Fla
 
 
 def test_development_does_not_trust_forwarded_headers(development_app: Flask):
-    development_app.add_url_rule("/probe", endpoint="probe", view_func=lambda: {"scheme": request.scheme})
+    development_app.add_url_rule("/probe", endpoint="probe", view_func=public(lambda: {"scheme": request.scheme}))
     headers = {"X-Forwarded-Proto": "https"}
     assert development_app.test_client().get("/probe", headers=headers).get_json() == {"scheme": "http"}
 

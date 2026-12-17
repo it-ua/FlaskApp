@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "macros/form.html" import field, button, form_tag %}
+{% block title %}Вхід · FlaskApp{% endblock %}
+{% block content %}
+  <div class="card bg-base-100 shadow-sm max-w-sm mx-auto mt-8">
+    <div class="card-body">
+      <h1 class="card-title">Вхід</h1>
+      {% if error %}
+        <div role="alert" class="alert alert-error"><span>{{ error }}</span></div>
+      {% endif %}
+      {% call form_tag(form, url_for("auth.login", next=request.args.get("next"))) %}
+        {{ field(form.login, autocomplete="username", autofocus=true) }}
+        {{ field(form.password, autocomplete="current-password") }}
+        <div class="mt-4">{{ button("Увійти") }}</div>
+      {% endcall %}
+    </div>
+  </div>
+{% endblock %}
