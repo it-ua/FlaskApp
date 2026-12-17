@@ -2,7 +2,14 @@
   <div class="navbar-start">
     <a class="btn btn-ghost text-xl" href="{{ url_for('main.index') }}">FlaskApp</a>
   </div>
-  <div class="navbar-end">
-    {# Stage 4: current user and the logout button (POST form) #}
+  <div class="navbar-end gap-2">
+    {% if current_user.is_authenticated %}
+      <span>{{ current_user.name }}</span>
+      {# Sign-out changes state, so it is a POST form with the CSRF token, never a link #}
+      <form method="post" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-ghost btn-sm">Вийти</button>
+      </form>
+    {% endif %}
   </div>
 </nav>

@@ -1,9 +1,12 @@
 """Sign-in: password check, growing pause after failures, equal timing. No request, flash or forms here."""
 
+import hashlib
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
 from functools import cache
+
+import structlog
 
 from app.extensions import db
 from app.models import User
@@ -11,26 +14,28 @@ from app.models.base import utcnow
 from app.models.user import password_hasher
 from app.services.user import find_by_login
 
+log = structlog.get_logger("app.auth")
+
 FREE_FAILURES = 5
 FIRST_PAUSE = timedelta(seconds=30)
-MAX_PAUSE = timedelta(minutes=15)
+MAX_PAUSE = timedelta(minutes=5)
 
 
-class Outcome(StrEnum):
-    """Why a sign-in ended as it did: for the log only, the page shows one message for every failure."""
+class LoginResult(StrEnum):
+    """Result of one sign-in attempt (not of sign-out): for the log only, the page shows one message for every failure."""
 
-    OK = "ok"
-    UNKNOWN = "unknown"
-    NOT_ACTIVATED = "not_activated"
-    BLOCKED = "blocked"
-    PAUSED = "paused"
-    WRONG_PASSWORD = "wrong_password"
+    OK = "ok"  # signed in
+    UNKNOWN = "unknown"  # no such name or email, e.g. a typo "anm"
+    NOT_ACTIVATED = "not_activated"  # invited, has not set a password yet
+    BLOCKED = "blocked"  # blocked by an administrator
+    PAUSED = "paused"  # too many failures, waiting; the password was not checked
+    WRONG_PASSWORD = "wrong_password"  # user exists, password does not match
 
 
 @dataclass(frozen=True)
 class Attempt:
     login: str
-    outcome: Outcome
+    outcome: LoginResult
     user: User | None = None  # set only when signed in
 
 
@@ -57,28 +62,40 @@ def _is_paused(user: User) -> bool:
     return bool(pause) and user.last_failed_login_at is not None and utcnow() < user.last_failed_login_at + pause
 
 
+def _finish(login: str, outcome: LoginResult, user: User | None = None) -> Attempt:
+    """Log the attempt and return it. Only known names are written as typed (see login_hash)."""
+    if user is not None:
+        fields = {"user_id": user.id, "login": user.name}
+    else:
+        # An unknown login may be a password typed into the wrong field: keep only a short hash
+        fields = {"login_hash": hashlib.sha256(login.encode()).hexdigest()[:12]}
+    level = log.info if outcome is LoginResult.OK else log.warning
+    level("sign_in", outcome=outcome.value, **fields)
+    return Attempt(login, outcome, user if outcome is LoginResult.OK else None)
+
+
 def authenticate(login: str, password: str) -> Attempt:
     login = login.strip().lower()
     user = find_by_login(login)
     if user is None:
         _spend_verification_time()
-        return Attempt(login, Outcome.UNKNOWN)
+        return _finish(login, LoginResult.UNKNOWN)
     if not user.is_activated:
         _spend_verification_time()
-        return Attempt(login, Outcome.NOT_ACTIVATED)
+        return _finish(login, LoginResult.NOT_ACTIVATED, user)
     if user.is_blocked:
         _spend_verification_time()
-        return Attempt(login, Outcome.BLOCKED)
+        return _finish(login, LoginResult.BLOCKED, user)
     if _is_paused(user):
         _spend_verification_time()
-        return Attempt(login, Outcome.PAUSED)
+        return _finish(login, LoginResult.PAUSED, user)
     if not user.check_password(password):
         user.failed_logins += 1
         user.last_failed_login_at = utcnow()
         db.session.commit()
-        return Attempt(login, Outcome.WRONG_PASSWORD)
+        return _finish(login, LoginResult.WRONG_PASSWORD, user)
     user.failed_logins = 0
     user.last_failed_login_at = None
     user.last_login_at = utcnow()
     db.session.commit()
-    return Attempt(login, Outcome.OK, user)
+    return _finish(login, LoginResult.OK, user)

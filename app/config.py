@@ -1,6 +1,7 @@
 """Settings of the three environments, read from environment variables and `.env`."""
 
 import secrets
+from datetime import timedelta
 from typing import Any, Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -9,6 +10,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
 Environment = Literal["testing", "development", "production"]
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
 POSTGRES_DRIVER = "postgresql+psycopg"
 SECRET_KEY_MIN_LENGTH = 32
@@ -26,6 +28,9 @@ class EnvironmentChoice(EnvSettings):
 
 class Settings(EnvSettings):
     password_min_length: int = Field(default=12, ge=1, le=128)
+    # Counted from sign-in; the cookie also ends when the browser closes
+    session_lifetime_hours: int = Field(default=8, ge=1, le=720)
+    log_level: LogLevel = "INFO"
 
     def flask_config(self) -> dict[str, Any]:
         return {
@@ -35,6 +40,8 @@ class Settings(EnvSettings):
             "SESSION_COOKIE_HTTPONLY": True,
             "SESSION_COOKIE_SAMESITE": "Lax",
             "PASSWORD_MIN_LENGTH": self.password_min_length,
+            "SESSION_LIFETIME": timedelta(hours=self.session_lifetime_hours),
+            "LOG_LEVEL": self.log_level,
             "TRUSTED_HOSTS": None,
             "HSTS": False,
             "BEHIND_PROXY": False,
@@ -57,6 +64,7 @@ class TestingSettings(Settings):
 
 
 class DevelopmentSettings(Settings):
+    log_level: LogLevel = "DEBUG"
     secret_key: SecretStr = Field(min_length=1)
     database_url: str = f"{POSTGRES_DRIVER}://flaskapp:flaskapp@localhost:5432/flaskapp"
     csrf_enabled: bool = True
