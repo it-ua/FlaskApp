@@ -43,7 +43,7 @@ def test_every_endpoint_is_public_or_protected(app: Flask):
     """A new view is closed unless marked @public; this lists what is open."""
     with app.app_context():
         public = {rule.endpoint for rule in app.url_map.iter_rules() if is_public(rule.endpoint)}
-    assert public == {"auth.login", "main.health", "static"}
+    assert public == {"auth.login", "auth.accept_invite", "auth.reset_password", "main.health", "static"}
 
 
 # --- sign-in page ---

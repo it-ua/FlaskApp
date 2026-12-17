@@ -11,9 +11,10 @@ from flask_login import current_user, login_user, logout_user
 from werkzeug.wrappers import Response
 
 from app.extensions import login_manager
-from app.forms.auth import LoginForm
+from app.forms.auth import LoginForm, SetPasswordForm
+from app.models import TokenPurpose
 from app.models.base import utcnow
-from app.services.auth import authenticate
+from app.services.auth import authenticate, link_user, set_password_from_link
 
 bp = Blueprint("auth", __name__)
 log = structlog.get_logger("app.auth")
@@ -102,3 +103,31 @@ def logout() -> Response:
     session.clear()
     flash("Ви вийшли.", "info")
     return redirect(url_for("auth.login"))
+
+
+def password_page(raw: str, purpose: TokenPurpose) -> Response | tuple[str, int] | str:
+    """Shared by the invitation and the reset link: the purpose comes from the URL, a token works only for its own."""
+    user = link_user(raw, purpose)
+    if user is None:
+        return render_template("auth/link_invalid.html"), 404
+    form = SetPasswordForm()
+    if form.validate_on_submit():
+        if set_password_from_link(raw, purpose, form.password.data or "") is None:  # used meanwhile
+            return render_template("auth/link_invalid.html"), 404
+        flash("Пароль встановлено. Увійдіть з новим паролем.", "success")
+        return redirect(url_for("auth.login"))
+    if form.is_submitted():
+        log.info("form_invalid", form="set_password", fields=sorted(form.errors))
+    return render_template("auth/set_password.html", form=form, user=user, purpose=purpose)
+
+
+@bp.route("/invite/<token>", methods=["GET", "POST"])
+@public
+def accept_invite(token: str) -> Response | tuple[str, int] | str:
+    return password_page(token, TokenPurpose.INVITE)
+
+
+@bp.route("/reset/<token>", methods=["GET", "POST"])
+@public
+def reset_password(token: str) -> Response | tuple[str, int] | str:
+    return password_page(token, TokenPurpose.PASSWORD_RESET)

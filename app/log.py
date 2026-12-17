@@ -7,6 +7,7 @@ Logs of Flask, SQLAlchemy and gunicorn go through the same formatter. Never log 
 """
 
 import logging
+import re
 import sys
 
 import structlog
@@ -22,6 +23,19 @@ SHARED_PROCESSORS: list[Processor] = [
     structlog.stdlib.add_logger_name,
     structlog.processors.TimeStamper(fmt="iso", utc=True),
 ]
+
+
+# Links with a token in the path: /invite/<token>, /reset/<token>
+TOKEN_IN_PATH = re.compile(r"(/(?:invite|reset)/)[^\s/?\"']+")
+
+
+def redact_tokens(record: logging.LogRecord) -> bool:
+    """Handler filter: access log lines (werkzeug, gunicorn) would otherwise contain the token."""
+    message = record.getMessage()
+    redacted = TOKEN_IN_PATH.sub(r"\1***", message)
+    if redacted != message:
+        record.msg, record.args = redacted, None
+    return True
 
 
 def console_formatter(colors: bool) -> logging.Formatter:
@@ -52,6 +66,7 @@ def init_app(app: Flask) -> None:
         return
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(console_formatter(colors=app.debug and sys.stderr.isatty()))
+    handler.addFilter(redact_tokens)
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(app.config["LOG_LEVEL"])

@@ -9,7 +9,7 @@ from functools import cache
 import structlog
 
 from app.extensions import db
-from app.models import User
+from app.models import Token, TokenPurpose, User
 from app.models.base import utcnow
 from app.models.user import password_hasher
 from app.services.user import find_by_login
@@ -99,3 +99,24 @@ def authenticate(login: str, password: str) -> Attempt:
     user.last_login_at = utcnow()
     db.session.commit()
     return _finish(login, LoginResult.OK, user)
+
+
+def link_user(raw: str, purpose: TokenPurpose) -> User | None:
+    """Whose link it is, if it is still valid; the token stays unused."""
+    token = Token.find(raw, purpose)
+    return token.user if token is not None else None
+
+
+def set_password_from_link(raw: str, purpose: TokenPurpose, password: str) -> User | None:
+    """Use the link once and set the password; every session of the user ends. None if the link is invalid."""
+    user = Token.consume(raw, purpose)
+    if user is None:
+        return None
+    user.set_password(password)
+    user.end_all_sessions()
+    user.failed_logins = 0
+    user.last_failed_login_at = None
+    user.password_reset_requested_at = None
+    db.session.commit()
+    log.info("password_set", user_id=user.id, purpose=purpose.value)
+    return user
