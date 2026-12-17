@@ -33,3 +33,10 @@ class SetPasswordForm(FlaskForm):
         "Повторіть пароль",
         validators=[DataRequired("Повторіть пароль."), EqualTo("password", "Паролі не збігаються.")],
     )
+
+
+class ForgotPasswordForm(FlaskForm):
+    login = StringField(
+        "Логін або email",
+        validators=[DataRequired("Введіть логін або email."), Length(max=EMAIL_MAX_LENGTH)],
+    )

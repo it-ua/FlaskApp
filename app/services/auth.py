@@ -35,7 +35,7 @@ class LoginResult(StrEnum):
 @dataclass(frozen=True)
 class Attempt:
     login: str
-    outcome: LoginResult
+    result: LoginResult
     user: User | None = None  # set only when signed in
 
 
@@ -62,15 +62,18 @@ def _is_paused(user: User) -> bool:
     return bool(pause) and user.last_failed_login_at is not None and utcnow() < user.last_failed_login_at + pause
 
 
-def _finish(login: str, outcome: LoginResult, user: User | None = None) -> Attempt:
-    """Log the attempt and return it. Only known names are written as typed (see login_hash)."""
+def login_fields(login: str, user: User | None) -> dict[str, object]:
+    """Log fields for a typed login. Only known names are written as typed."""
     if user is not None:
-        fields = {"user_id": user.id, "login": user.name}
-    else:
-        # An unknown login may be a password typed into the wrong field: keep only a short hash
-        fields = {"login_hash": hashlib.sha256(login.encode()).hexdigest()[:12]}
+        return {"user_id": user.id, "login": user.name}
+    # An unknown login may be a password typed into the wrong field: keep only a short hash
+    return {"login_hash": hashlib.sha256(login.encode()).hexdigest()[:12]}
+
+
+def _finish(login: str, outcome: LoginResult, user: User | None = None) -> Attempt:
+    """Log the attempt and return it."""
     level = log.info if outcome is LoginResult.OK else log.warning
-    level("sign_in", outcome=outcome.value, **fields)
+    level("sign_in", outcome=outcome.value, **login_fields(login, user))
     return Attempt(login, outcome, user if outcome is LoginResult.OK else None)
 
 
@@ -120,3 +123,16 @@ def set_password_from_link(raw: str, purpose: TokenPurpose, password: str) -> Us
     db.session.commit()
     log.info("password_set", user_id=user.id, purpose=purpose.value)
     return user
+
+
+def request_password_reset(login: str) -> None:
+    """«Забув пароль»: mark the request for the administrator. The password, tokens and sessions stay as they are.
+
+    The caller answers the same whether the user exists or not.
+    """
+    login = login.strip().lower()
+    user = find_by_login(login)
+    if user is not None:
+        user.password_reset_requested_at = utcnow()
+        db.session.commit()
+    log.info("password_reset_requested", **login_fields(login, user))

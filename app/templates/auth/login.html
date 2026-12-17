@@ -13,6 +13,7 @@
         {{ field(form.password, autocomplete="current-password") }}
         <div class="mt-4">{{ button("Увійти") }}</div>
       {% endcall %}
+      <a class="link link-hover text-sm" href="{{ url_for('auth.forgot_password') }}">Забули пароль?</a>
     </div>
   </div>
 {% endblock %}

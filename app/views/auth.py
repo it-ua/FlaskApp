@@ -11,10 +11,10 @@ from flask_login import current_user, login_user, logout_user
 from werkzeug.wrappers import Response
 
 from app.extensions import login_manager
-from app.forms.auth import LoginForm, SetPasswordForm
+from app.forms.auth import ForgotPasswordForm, LoginForm, SetPasswordForm
 from app.models import TokenPurpose
 from app.models.base import utcnow
-from app.services.auth import authenticate, link_user, set_password_from_link
+from app.services.auth import authenticate, link_user, request_password_reset, set_password_from_link
 
 bp = Blueprint("auth", __name__)
 log = structlog.get_logger("app.auth")
@@ -103,6 +103,25 @@ def logout() -> Response:
     session.clear()
     flash("Ви вийшли.", "info")
     return redirect(url_for("auth.login"))
+
+
+FORGOT_ANSWER = "Запит прийнято. Зверніться до адміністратора, щоб отримати посилання для нового пароля."
+
+
+@bp.route("/forgot", methods=["GET", "POST"])
+@public
+def forgot_password() -> Response | str:
+    if current_user.is_authenticated:
+        return redirect(url_for("main.index"))
+    form = ForgotPasswordForm()
+    if form.validate_on_submit():
+        request_password_reset(form.login.data or "")
+        # The same answer for every login: it must not tell whether the user exists
+        flash(FORGOT_ANSWER, "info")
+        return redirect(url_for("auth.login"))
+    if form.is_submitted():
+        log.info("form_invalid", form="forgot_password", fields=sorted(form.errors))
+    return render_template("auth/forgot_password.html", form=form)
 
 
 def password_page(raw: str, purpose: TokenPurpose) -> Response | tuple[str, int] | str:
