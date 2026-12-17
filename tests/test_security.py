@@ -16,6 +16,7 @@ def production_app(monkeypatch: pytest.MonkeyPatch) -> Iterator[Flask]:
     monkeypatch.setenv("SECRET_KEY", "k" * 16 + "7f3a9c1e5b8d2046" * 2)
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://user:password@db:5432/db")
     monkeypatch.setenv("ALLOWED_HOSTS", HOST)
+    monkeypatch.setenv("PUBLIC_URL", f"https://{HOST}")
     app = create_app("production")
     app.add_url_rule(
         "/probe",

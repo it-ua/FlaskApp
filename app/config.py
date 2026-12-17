@@ -3,6 +3,7 @@
 import secrets
 from datetime import timedelta
 from typing import Any, Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,6 +32,18 @@ class Settings(EnvSettings):
     # Counted from sign-in; the cookie also ends when the browser closes
     session_lifetime_hours: int = Field(default=8, ge=1, le=720)
     log_level: LogLevel = "INFO"
+    # Address of the site in links (invitations, password resets); never taken from the request's Host.
+    # Production requires it to be set explicitly (see ProductionSettings).
+    public_url: str = "http://localhost:5000"
+
+    @field_validator("public_url")
+    @classmethod
+    def public_url_is_http(cls, value: str) -> str:
+        value = value.rstrip("/")
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https") or not parts.hostname or parts.query or parts.fragment:
+            raise ValueError("PUBLIC_URL must look like https://example.com")
+        return value
 
     def flask_config(self) -> dict[str, Any]:
         return {
@@ -42,6 +55,7 @@ class Settings(EnvSettings):
             "PASSWORD_MIN_LENGTH": self.password_min_length,
             "SESSION_LIFETIME": timedelta(hours=self.session_lifetime_hours),
             "LOG_LEVEL": self.log_level,
+            "PUBLIC_URL": self.public_url,
             "TRUSTED_HOSTS": None,
             "HSTS": False,
             "BEHIND_PROXY": False,
@@ -114,6 +128,20 @@ class ProductionSettings(Settings):
         return value
 
     @model_validator(mode="after")
+    def public_url_is_https_and_allowed(self) -> Self:
+        if "public_url" not in self.model_fields_set:
+            raise ValueError("PUBLIC_URL is required in production")
+        parts = urlsplit(self.public_url)
+        if parts.scheme != "https":
+            raise ValueError("PUBLIC_URL must use https in production")
+        if parts.hostname not in self.trusted_hosts():
+            raise ValueError("the host of PUBLIC_URL must be in ALLOWED_HOSTS")
+        return self
+
+    def trusted_hosts(self) -> list[str]:
+        return [host.strip() for host in self.allowed_hosts.split(",") if host.strip()]
+
+    @model_validator(mode="after")
     def csrf_cannot_be_disabled(self) -> Self:
         if not self.csrf_enabled:
             raise ValueError("CSRF cannot be disabled in production")
@@ -125,7 +153,7 @@ class ProductionSettings(Settings):
             "SECRET_KEY": self.secret_key.get_secret_value(),
             "SQLALCHEMY_DATABASE_URI": self.database_url.get_secret_value(),
             "WTF_CSRF_ENABLED": True,
-            "TRUSTED_HOSTS": [host.strip() for host in self.allowed_hosts.split(",") if host.strip()],
+            "TRUSTED_HOSTS": self.trusted_hosts(),
             "HSTS": True,
             "BEHIND_PROXY": True,
         }
