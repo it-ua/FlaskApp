@@ -6,8 +6,6 @@ from pathlib import Path
 
 from flask import Flask
 
-from app.views.auth import public
-
 STATIC = Path(__file__).parent.parent / "app" / "static"
 HTMX_VERSION = "4.0.2"
 
@@ -52,7 +50,7 @@ def csrf_header(app: Flask, client) -> dict[str, str]:
 
 
 def test_htmx_request_with_csrf_header_is_accepted(app: Flask):
-    app.add_url_rule("/probe", view_func=public(lambda: "accepted"), methods=["POST"], endpoint="probe")
+    app.add_url_rule("/probe", view_func=lambda: "accepted", methods=["POST"], endpoint="probe")
     client = app.test_client()
     headers = csrf_header(app, client) | {"HX-Request": "true"}
     response = client.post("/probe", headers=headers)
@@ -60,7 +58,7 @@ def test_htmx_request_with_csrf_header_is_accepted(app: Flask):
 
 
 def test_htmx_request_with_foreign_csrf_token_is_rejected(app: Flask):
-    app.add_url_rule("/probe", view_func=public(lambda: "accepted"), methods=["POST"], endpoint="probe")
+    app.add_url_rule("/probe", view_func=lambda: "accepted", methods=["POST"], endpoint="probe")
     headers = csrf_header(app, app.test_client())
     # a different client (another session) cannot reuse the token
     assert app.test_client().post("/probe", headers=headers).status_code == 400
@@ -79,6 +77,14 @@ def test_navbar_is_a_labelled_landmark_with_home_link(app: Flask):
     assert nav, "navbar must be a <nav> landmark with aria-label"
     assert nav.group(1) == "Головна навігація"
     assert re.search(r'<a [^>]*href="/"[^>]*>FlaskApp</a>', nav.group(2))
+
+
+def test_app_name_comes_from_config(app: Flask):
+    app.config["APP_NAME"] = "Портал"
+    html = page(app)
+    assert "<title>Вхід · Портал</title>" in html
+    assert re.search(r'<a [^>]*href="/"[^>]*>Портал</a>', html)
+    assert "FlaskApp" not in html
 
 
 def test_navbar_comes_before_main_content(app: Flask):

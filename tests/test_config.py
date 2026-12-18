@@ -12,7 +12,7 @@ POSTGRES_URL = "postgresql+psycopg://user:password@db:5432/db"
 def production_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     monkeypatch.setenv("SECRET_KEY", STRONG_KEY)
     monkeypatch.setenv("DATABASE_URL", POSTGRES_URL)
-    monkeypatch.setenv("ALLOWED_HOSTS", "example.com")
+    monkeypatch.setenv("SERVER_NAME", "example.com")
     return monkeypatch
 
 
@@ -72,6 +72,12 @@ def test_development_enables_debug(development_env: pytest.MonkeyPatch):
     assert app.debug
     assert app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql+psycopg://")
     assert not app.config["SESSION_COOKIE_SECURE"]
+
+
+def test_development_database_defaults_to_the_compose_container(development_env: pytest.MonkeyPatch):
+    """The defaults of .env.example: user postgres, password passwd, port 15432, database db."""
+    expected = "postgresql+psycopg://postgres:passwd@127.0.0.1:15432/db"
+    assert create_app("development").config["SQLALCHEMY_DATABASE_URI"] == expected
 
 
 # --- CSRF ---
@@ -164,6 +170,18 @@ def test_password_min_length_from_environment(monkeypatch: pytest.MonkeyPatch):
     assert create_app("testing").config["PASSWORD_MIN_LENGTH"] == 15
 
 
+# --- application name ---
+
+
+def test_app_name_defaults_to_flaskapp():
+    assert create_app("testing").config["APP_NAME"] == "FlaskApp"
+
+
+def test_app_name_from_environment(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("APP_NAME", "Портал")
+    assert create_app("testing").config["APP_NAME"] == "Портал"
+
+
 # --- .env.example ---
 
 
@@ -175,20 +193,21 @@ def test_env_example_builds_database_url_from_postgres_variables(tmp_path: Path)
     assert config["SQLALCHEMY_DATABASE_URI"] == "postgresql+psycopg://postgres:passwd@127.0.0.1:15432/db"
 
 
-# --- allowed hosts ---
+# --- server name (links) ---
 
 
-def test_production_requires_allowed_hosts(production_env: pytest.MonkeyPatch):
-    production_env.delenv("ALLOWED_HOSTS")
+def test_server_name_defaults_to_the_development_server(development_env: pytest.MonkeyPatch):
+    for env in ("development", "testing"):
+        config = create_app(env).config
+        assert (config["SERVER_NAME"], config["PREFERRED_URL_SCHEME"]) == ("localhost:5000", "http")
+
+
+def test_production_requires_server_name(production_env: pytest.MonkeyPatch):
+    production_env.delenv("SERVER_NAME")
     with pytest.raises(ValueError):
         create_app("production")
 
 
-def test_production_allowed_hosts_are_comma_separated(production_env: pytest.MonkeyPatch):
-    production_env.setenv("ALLOWED_HOSTS", "example.com, www.example.com")
-    assert create_app("production").config["TRUSTED_HOSTS"] == ["example.com", "www.example.com"]
-
-
-def test_development_and_testing_accept_any_host(development_env: pytest.MonkeyPatch):
-    assert create_app("development").config["TRUSTED_HOSTS"] is None
-    assert create_app("testing").config["TRUSTED_HOSTS"] is None
+def test_production_links_use_https(production_env: pytest.MonkeyPatch):
+    production_env.setenv("PREFERRED_URL_SCHEME", "http")
+    assert create_app("production").config["PREFERRED_URL_SCHEME"] == "https"

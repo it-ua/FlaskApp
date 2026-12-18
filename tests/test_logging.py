@@ -91,15 +91,6 @@ def test_sign_out_is_logged(client: FlaskClient, user: User, logs: list[EventDic
     assert entry["user_id"] == user.id
 
 
-def test_expired_session_is_logged(client: FlaskClient, user: User, logs: list[EventDict]):
-    sign_in(client)
-    with client.session_transaction() as session:
-        session["signed_in_at"] = "2000-01-01T00:00:00+00:00"
-    client.get("/")
-    [entry] = events(logs, "session_expired")
-    assert entry["user_id"] == user.id
-
-
 # --- output format ---
 
 

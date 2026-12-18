@@ -83,7 +83,7 @@ def test_pause_grows_and_is_capped(failed: int, pause: timedelta):
 def test_correct_password_signs_in_by_name_or_email(user: User, login: str):
     attempt = authenticate(login, PASSWORD)
     assert attempt.user is user
-    assert attempt.outcome is LoginResult.OK
+    assert attempt.result is LoginResult.OK
 
 
 def test_success_records_time_and_resets_failures(user: User):
@@ -101,7 +101,7 @@ def test_success_records_time_and_resets_failures(user: User):
 
 def test_wrong_password_is_counted(user: User):
     attempt = authenticate("ann", "wrong")
-    assert (attempt.user, attempt.outcome) == (None, LoginResult.WRONG_PASSWORD)
+    assert (attempt.user, attempt.result) == (None, LoginResult.WRONG_PASSWORD)
     assert attempt.login == "ann"
     assert user.failed_logins == 1
     assert user.last_failed_login_at is not None
@@ -109,7 +109,7 @@ def test_wrong_password_is_counted(user: User):
 
 def test_unknown_login_costs_one_verification(verify_calls: list[str]):
     attempt = authenticate("nobody", PASSWORD)
-    assert (attempt.user, attempt.outcome) == (None, LoginResult.UNKNOWN)
+    assert (attempt.user, attempt.result) == (None, LoginResult.UNKNOWN)
     assert len(verify_calls) == 1
 
 
@@ -117,7 +117,7 @@ def test_user_without_password_cannot_sign_in(verify_calls: list[str]):
     db.session.add(User(name="bob", email="bob@example.com"))
     db.session.commit()
     attempt = authenticate("bob", "")
-    assert (attempt.user, attempt.outcome) == (None, LoginResult.NOT_ACTIVATED)
+    assert (attempt.user, attempt.result) == (None, LoginResult.NOT_ACTIVATED)
     assert len(verify_calls) == 1
 
 
@@ -125,7 +125,7 @@ def test_blocked_user_cannot_sign_in(user: User, verify_calls: list[str]):
     user.is_blocked = True
     db.session.commit()
     attempt = authenticate("ann", PASSWORD)
-    assert (attempt.user, attempt.outcome) == (None, LoginResult.BLOCKED)
+    assert (attempt.user, attempt.result) == (None, LoginResult.BLOCKED)
     assert len(verify_calls) == 1
 
 
@@ -134,14 +134,14 @@ def test_blocked_user_cannot_sign_in(user: User, verify_calls: list[str]):
 
 def test_five_failures_are_free(user: User):
     fail(4)
-    assert authenticate("ann", PASSWORD).outcome is LoginResult.OK
+    assert authenticate("ann", PASSWORD).result is LoginResult.OK
 
 
 def test_after_five_failures_even_correct_password_waits(user: User, verify_calls: list[str]):
     fail(5)
     verify_calls.clear()
     attempt = authenticate("ann", PASSWORD)
-    assert (attempt.user, attempt.outcome) == (None, LoginResult.PAUSED)
+    assert (attempt.user, attempt.result) == (None, LoginResult.PAUSED)
     assert user.password_hash not in verify_calls, "the real password must not be checked during the pause"
     assert len(verify_calls) == 1
     assert user.failed_logins == 5, "attempts during the pause are not counted"
@@ -150,11 +150,11 @@ def test_after_five_failures_even_correct_password_waits(user: User, verify_call
 def test_sign_in_works_again_after_the_pause(user: User):
     fail(5)
     pass_time(user, timedelta(seconds=31))
-    assert authenticate("ann", PASSWORD).outcome is LoginResult.OK
+    assert authenticate("ann", PASSWORD).result is LoginResult.OK
 
 
 def test_pause_never_exceeds_fifteen_minutes(user: User):
     user.failed_logins = 100
     user.last_failed_login_at = datetime.now(UTC) - timedelta(minutes=15, seconds=1)
     db.session.commit()
-    assert authenticate("ann", PASSWORD).outcome is LoginResult.OK
+    assert authenticate("ann", PASSWORD).result is LoginResult.OK

@@ -14,15 +14,17 @@ from app.models import User
 
 CONFIG_VARIABLES = (
     "APP_ENV",
+    "APP_NAME",
     "SECRET_KEY",
     "DATABASE_URL",
     "TEST_DATABASE_URL",
     "CSRF_ENABLED",
     "DEBUG",
     "PASSWORD_MIN_LENGTH",
-    "ALLOWED_HOSTS",
     "SESSION_LIFETIME_HOURS",
     "LOG_LEVEL",
+    "SERVER_NAME",
+    "PREFERRED_URL_SCHEME",
 )
 
 
@@ -80,6 +82,14 @@ def csrf_token(client: FlaskClient, path: str = "/login") -> str:
     )
     assert match, f"no CSRF token on {path}"
     return match.group(1)
+
+
+CSRF_VALUES = re.compile(r'("X-CSRFToken": "|name="csrf_token"[^>]*value=")[^"]+')
+
+
+def without_csrf_tokens(html: str) -> str:
+    """CSRF tokens carry a timestamp in seconds: two pages differ in them when a second passes between requests."""
+    return CSRF_VALUES.sub(r"\1<csrf>", html)
 
 
 def sign_in(client: FlaskClient, login: str = "ann", password: str = PASSWORD, next_: str | None = None):

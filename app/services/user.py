@@ -1,10 +1,13 @@
 """Users: creation with an invitation, lookup by login. No request, flash or forms here."""
 
+import structlog
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models import Role, Token, TokenPurpose, User
+
+log = structlog.get_logger("app.users")
 
 
 class UserError(Exception):
@@ -34,6 +37,7 @@ def create_user(name: str, email: str, role: Role = Role.USER) -> tuple[User, st
     except IntegrityError as error:  # taken by a concurrent request after the check above
         db.session.rollback()
         raise UserError("name or email is already taken") from error
+    log.info("user_created", user_id=user.id, role=user.role.value)
     return user, raw
 
 
@@ -43,4 +47,15 @@ def reissue_invite(user: User) -> str:
         raise UserError("user is already activated")
     raw = Token.issue(user, TokenPurpose.INVITE)
     db.session.commit()
+    log.info("invitation_issued", user_id=user.id)
+    return raw
+
+
+def issue_password_reset(user: User) -> str:
+    """A password reset link token (the previous one stops working). The password stays until the link is used."""
+    if not user.is_activated:
+        raise UserError("user has no password yet: use `flask users invite`")
+    raw = Token.issue(user, TokenPurpose.PASSWORD_RESET)
+    db.session.commit()
+    log.info("password_reset_issued", user_id=user.id)
     return raw

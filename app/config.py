@@ -27,23 +27,29 @@ class EnvironmentChoice(EnvSettings):
 
 
 class Settings(EnvSettings):
+    # Shown in page titles and the navigation bar
+    app_name: str = Field(default="FlaskApp", min_length=1)
     password_min_length: int = Field(default=12, ge=1, le=128)
-    # Counted from sign-in; the cookie also ends when the browser closes
+    # PERMANENT_SESSION_LIFETIME: since the last request (Flask refreshes the cookie on each one)
     session_lifetime_hours: int = Field(default=8, ge=1, le=720)
     log_level: LogLevel = "INFO"
+    # Flask's own settings for external links (url_for(..., _external=True)), also outside a request (CLI)
+    server_name: str = "localhost:5000"
+    preferred_url_scheme: Literal["http", "https"] = "http"
 
     def flask_config(self) -> dict[str, Any]:
         return {
             "DEBUG": False,
             "TESTING": False,
+            "APP_NAME": self.app_name,
             "SESSION_COOKIE_SECURE": False,
             "SESSION_COOKIE_HTTPONLY": True,
             "SESSION_COOKIE_SAMESITE": "Lax",
             "PASSWORD_MIN_LENGTH": self.password_min_length,
-            "SESSION_LIFETIME": timedelta(hours=self.session_lifetime_hours),
+            "PERMANENT_SESSION_LIFETIME": timedelta(hours=self.session_lifetime_hours),
             "LOG_LEVEL": self.log_level,
-            "TRUSTED_HOSTS": None,
-            "HSTS": False,
+            "SERVER_NAME": self.server_name,
+            "PREFERRED_URL_SCHEME": self.preferred_url_scheme,
             "BEHIND_PROXY": False,
         }
 
@@ -66,7 +72,8 @@ class TestingSettings(Settings):
 class DevelopmentSettings(Settings):
     log_level: LogLevel = "DEBUG"
     secret_key: SecretStr = Field(min_length=1)
-    database_url: str = f"{POSTGRES_DRIVER}://flaskapp:flaskapp@localhost:5432/flaskapp"
+    # The compose.yaml container with the .env.example values
+    database_url: str = f"{POSTGRES_DRIVER}://postgres:passwd@127.0.0.1:15432/db"
     csrf_enabled: bool = True
 
     def flask_config(self) -> dict[str, Any]:
@@ -81,16 +88,7 @@ class DevelopmentSettings(Settings):
 class ProductionSettings(Settings):
     secret_key: SecretStr
     database_url: SecretStr
-    # Comma-separated host names the site answers to, e.g. "example.com,www.example.com"
-    allowed_hosts: str
     csrf_enabled: bool = True
-
-    @field_validator("allowed_hosts")
-    @classmethod
-    def allowed_hosts_not_empty(cls, value: str) -> str:
-        if not [host for host in value.split(",") if host.strip()]:
-            raise ValueError("ALLOWED_HOSTS must name at least one host")
-        return value
 
     @field_validator("secret_key")
     @classmethod
@@ -114,6 +112,12 @@ class ProductionSettings(Settings):
         return value
 
     @model_validator(mode="after")
+    def server_name_is_set(self) -> Self:
+        if "server_name" not in self.model_fields_set:
+            raise ValueError("SERVER_NAME is required in production")
+        return self
+
+    @model_validator(mode="after")
     def csrf_cannot_be_disabled(self) -> Self:
         if not self.csrf_enabled:
             raise ValueError("CSRF cannot be disabled in production")
@@ -122,11 +126,10 @@ class ProductionSettings(Settings):
     def flask_config(self) -> dict[str, Any]:
         return super().flask_config() | {
             "SESSION_COOKIE_SECURE": True,
+            "PREFERRED_URL_SCHEME": "https",
             "SECRET_KEY": self.secret_key.get_secret_value(),
             "SQLALCHEMY_DATABASE_URI": self.database_url.get_secret_value(),
             "WTF_CSRF_ENABLED": True,
-            "TRUSTED_HOSTS": [host.strip() for host in self.allowed_hosts.split(",") if host.strip()],
-            "HSTS": True,
             "BEHIND_PROXY": True,
         }
 
