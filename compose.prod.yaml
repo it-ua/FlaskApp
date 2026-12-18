@@ -1,0 +1,52 @@
+# Production: PostgreSQL, migrations, the application (gunicorn) and Nginx in front.
+#   docker compose -f compose.prod.yaml up -d --build
+# Settings come from .env (see .env.example); only Nginx is reachable from outside.
+name: flaskapp-prod
+
+# The same image and settings for the migrations and the application
+x-app: &app
+  build: .
+  image: flaskapp:latest
+  env_file: .env
+  environment:
+    APP_ENV: production  # wins over APP_ENV in .env
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/db
+
+services:
+  db:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: db
+      PGDATABASE: db
+      PGUSER: ${POSTGRES_USER}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Applies the migrations and exits; the application starts only after it succeeded
+  migrate:
+    <<: *app
+    command: ["flask", "db", "upgrade"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    <<: *app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  db-data:

@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).parent.parent
 DOCKERFILE = (ROOT / "Dockerfile").read_text()
@@ -93,3 +94,43 @@ def test_gunicorn_leaves_the_access_log_to_nginx(gunicorn_config: dict, capsys: 
     logging.config.dictConfig(gunicorn_config["logconfig_dict"])
     logging.getLogger("gunicorn.access").info('172.19.0.1 - - "GET /health HTTP/1.1" 200 16')
     assert capsys.readouterr().err == ""
+
+
+# --- compose.prod.yaml ---
+
+
+@pytest.fixture
+def prod() -> dict:
+    return yaml.safe_load((ROOT / "compose.prod.yaml").read_text())
+
+
+def test_production_project_is_separate_from_development(prod: dict):
+    """Its own project name: containers and volumes never mix with those of compose.yaml."""
+    assert prod["name"] == "flaskapp-prod"
+
+
+def test_database_is_not_published(prod: dict):
+    assert "ports" not in prod["services"]["db"]
+    assert prod["services"]["db"]["healthcheck"]
+
+
+def test_migrations_run_once_before_the_application(prod: dict):
+    services = prod["services"]
+    assert services["migrate"]["command"] == ["flask", "db", "upgrade"]
+    assert services["migrate"]["restart"] == "no"
+    assert services["migrate"]["depends_on"]["db"]["condition"] == "service_healthy"
+    assert services["app"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
+
+
+def test_application_runs_as_production_against_the_container_database(prod: dict):
+    for name in ("migrate", "app"):
+        environment = prod["services"][name]["environment"]
+        assert environment["APP_ENV"] == "production", "wins over APP_ENV in .env"
+        assert environment["DATABASE_URL"].startswith("postgresql+psycopg://")
+        assert "@db:5432/db" in environment["DATABASE_URL"]
+
+
+def test_application_is_not_published(prod: dict):
+    """Only Nginx is reachable from outside."""
+    assert "ports" not in prod["services"]["app"]
+    assert prod["services"]["app"]["restart"] == "unless-stopped"

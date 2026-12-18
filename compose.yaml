@@ -1,5 +1,5 @@
-# Development database. The application service is added together with the Dockerfile;
-# it must override DATABASE_URL with host `db` and port 5432 (see .env.example).
+# Development: only the database; the application runs on the host (`uv run flask run --debug`).
+# Production is compose.prod.yaml.
 services:
   db:
     image: postgres:19-alpine
