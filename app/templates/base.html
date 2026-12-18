@@ -9,12 +9,8 @@
   <script src="{{ url_for('static', filename='js/htmx.min.js') }}" defer></script>
 </head>
 {# htmx 4 does not inherit attributes implicitly: ":inherited" passes the CSRF header to every htmx request on the page #}
-<body class="min-h-screen bg-base-200" hx-headers:inherited='{{ {"X-CSRFToken": csrf_token()} | tojson }}'>
-  {% from "macros/flash.html" import flash_messages %}
-  {% include "partials/navbar.html" %}
-  <main class="container mx-auto p-4">
-    {{ flash_messages() }}
-    {% block content %}{% endblock %}
-  </main>
+<body class="min-h-screen bg-base-200 antialiased" hx-headers:inherited='{{ {"X-CSRFToken": csrf_token()} | tojson }}'>
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 btn btn-sm">Перейти до змісту</a>
+  {% block body %}{% endblock %}
 </body>
 </html>

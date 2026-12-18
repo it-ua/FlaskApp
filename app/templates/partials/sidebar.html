@@ -1,0 +1,77 @@
+{#
+  Sidebar of the portal layout. On wide screens it can collapse to icons (state in the session, see
+  main.toggle_sidebar); on mobile it is a drawer behind the menu button and always shows labels.
+#}
+{% from "macros/icon.html" import icon %}
+{% from "macros/avatar.html" import avatar %}
+{% set collapsed = session.get("sidebar_collapsed", False) %}
+
+{% macro item(endpoint, icon_name, label, collapsed) %}
+  {% set current = request.endpoint == endpoint %}
+  <li>
+    <a href="{{ url_for(endpoint) }}" class="{{ 'menu-active' if current }}{{ ' lg:tooltip lg:tooltip-right' if collapsed }}"
+       {%- if current %} aria-current="page"{% endif %}{% if collapsed %} data-tip="{{ label }}"{% endif %}>
+      {{ icon(icon_name) }}
+      <span class="{{ 'lg:hidden' if collapsed }}">{{ label }}</span>
+    </a>
+  </li>
+{% endmacro %}
+
+{# daisyUI scrolls an open drawer-side, which would clip the tooltips of the collapsed sidebar #}
+<div id="sidebar" class="drawer-side z-40{{ ' lg:overflow-visible' if collapsed }}">
+  <label for="sidebar-toggle" aria-label="Закрити меню" class="drawer-overlay"></label>
+  <aside class="flex min-h-full w-64 flex-col border-r border-base-300 bg-base-100{{ ' lg:w-16' if collapsed }}">
+    <a href="{{ url_for('main.index') }}" class="flex h-16 shrink-0 items-center gap-3 border-b border-base-300 px-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-content">{{ icon("squares-2x2") }}</span>
+      <span class="truncate font-semibold{{ ' lg:hidden' if collapsed }}">{{ config.APP_NAME }}</span>
+    </a>
+
+    <nav aria-label="Головна навігація" class="flex-1 p-2">
+      <ul class="menu w-full gap-1">
+        {{ item("main.index", "home", "Огляд", collapsed) }}
+        {% if current_user.is_admin %}
+          <li class="menu-title{{ ' lg:hidden' if collapsed }}">Адміністрування</li>
+          {{ item("user.index", "users", "Користувачі", collapsed) }}
+        {% endif %}
+        <li class="menu-title{{ ' lg:hidden' if collapsed }}">Акаунт</li>
+        {{ item("auth.change_own_password", "key", "Змінити пароль", collapsed) }}
+      </ul>
+    </nav>
+
+    <div class="border-t border-base-300 p-2">
+      <div class="flex items-center gap-3 px-2 py-2">
+        {{ avatar(current_user) }}
+        <div class="min-w-0{{ ' lg:hidden' if collapsed }}">
+          <p class="truncate text-sm font-medium">{{ current_user.name }}</p>
+          <p class="truncate text-xs text-base-content/60">{{ "Адміністратор" if current_user.is_admin else "Користувач" }}</p>
+        </div>
+      </div>
+      {# Sign-out changes state, so it is a POST form with the CSRF token, never a link #}
+      <form method="post" action="{{ url_for('auth.logout') }}" id="sign-out" class="hidden">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      </form>
+      <ul class="menu w-full gap-1">
+        <li>
+          <button type="submit" form="sign-out" class="{{ 'lg:tooltip lg:tooltip-right' if collapsed }}"{% if collapsed %} data-tip="Вийти"{% endif %}>
+            {{ icon("arrow-right-start-on-rectangle") }}
+            <span class="{{ 'lg:hidden' if collapsed }}">Вийти</span>
+          </button>
+        </li>
+      </ul>
+      {# Without JavaScript a plain POST and a redirect back; with htmx only the sidebar (#sidebar, the whole drawer-side) is replaced #}
+      <form method="post" action="{{ url_for('main.toggle_sidebar') }}" class="hidden lg:block"
+            hx-post="{{ url_for('main.toggle_sidebar') }}" hx-target="#sidebar" hx-select="#sidebar" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+        <ul class="menu w-full">
+          <li>
+            <button type="submit" aria-label="{{ 'Розгорнути меню' if collapsed else 'Згорнути меню' }}" aria-expanded="{{ 'false' if collapsed else 'true' }}">
+              {{ icon("chevron-double-right" if collapsed else "chevron-double-left") }}
+              <span class="{{ 'lg:hidden' if collapsed }}">Згорнути</span>
+            </button>
+          </li>
+        </ul>
+      </form>
+    </div>
+  </aside>
+</div>

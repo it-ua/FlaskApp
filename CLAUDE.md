@@ -49,7 +49,7 @@ FlaskApp/
 │   ├── forms/             # auth.py, user.py
 │   ├── views/             # blueprint-и: main.py, auth.py, user.py
 │   ├── services/          # бізнес-логіка: auth.py, user.py, mail.py
-│   ├── templates/         # base.html, macros/, partials/, auth/, user/
+│   ├── templates/         # base.html, layouts/, macros/, partials/, auth/, user/
 │   └── static/            # css/app.css (зібраний), js/htmx.min.js, img/
 ├── assets/                # вихідники фронтенду: app.css, daisyui.mjs
 ├── migrations/

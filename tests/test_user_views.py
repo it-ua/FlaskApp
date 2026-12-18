@@ -198,4 +198,4 @@ def test_not_found_page_uses_the_base_layout(client: FlaskClient):
     assert response.status_code == 404
     html = response.get_data(as_text=True)
     assert "Сторінку не знайдено" in html
-    assert 'aria-label="Головна навігація"' in html
+    assert '<main id="main"' in html, "error pages use a layout"

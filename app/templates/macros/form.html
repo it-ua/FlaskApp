@@ -57,8 +57,9 @@
 {% endmacro %}
 
 {# kind: daisyUI button colour (primary, secondary, error, ghost...) #}
-{% macro button(text, kind="primary", type="submit") -%}
-  <button type="{{ type }}" class="{{ BUTTON_CLASSES[kind] }}">{{ text }}</button>
+{# `block`: full width, as on the sign-in pages #}
+{% macro button(text, kind="primary", type="submit", block=false) -%}
+  <button type="{{ type }}" class="{{ BUTTON_CLASSES[kind] }}{{ ' btn-block' if block }}">{{ text }}</button>
 {%- endmacro %}
 
 {# POST form with the CSRF token; the body comes from {% call %}. Extra keyword arguments become attributes. #}

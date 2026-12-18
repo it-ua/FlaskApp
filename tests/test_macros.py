@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from flask import Flask, render_template_string
+from flask import Flask, flash, render_template_string
 from flask_wtf import FlaskForm
 
 # WTForms ships no type hints; pyright's bundled stubs predate SelectChoice (WTForms 3.3)
@@ -114,3 +114,15 @@ def test_icon_uses_the_local_sprite(render):
 
 def test_icon_size_can_change(render):
     assert 'class="size-4 shrink-0"' in render('{{ icon("home", "size-4") }}')
+
+
+# --- flash messages ---
+
+
+@pytest.mark.parametrize("category", ["info", "success", "warning", "error", "unknown"])
+def test_flash_classes_are_written_out_in_full(app: Flask, category: str):
+    with app.test_request_context():
+        flash("Готово", category)
+        html = render_template_string('{% from "macros/flash.html" import flash_messages %}{{ flash_messages() }}')
+    assert "Готово" in html
+    assert_tailwind_finds_classes(html)

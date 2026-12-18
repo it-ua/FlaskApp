@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "layouts/app.html" %}
 {% from "macros/pagination.html" import pagination %}
 {% set ROLES = {"admin": "Адміністратор", "user": "Користувач"} %}
 {% set STATUSES = {
@@ -8,14 +8,14 @@
   "active": ("Активний", "badge-success"),
 } %}
 {% block title %}Користувачі · {{ config.APP_NAME }}{% endblock %}
+{% block heading %}Користувачі{% endblock %}
 {% block content %}
-  <h1 class="text-2xl font-bold">Користувачі</h1>
 
   {#
     Without JS the form reloads the page. With htmx the field searches while typing: GET with its own
     value only (so back to page 1), the list taken from the full page, the URL pushed into history.
   #}
-  <form method="get" action="{{ url_for('user.index') }}" role="search" class="flex gap-2 my-4 max-w-md">
+  <form method="get" action="{{ url_for('user.index') }}" role="search" class="mb-4 flex max-w-md gap-2">
     <input type="search" name="q" value="{{ query.q }}" maxlength="254" class="input w-full"
            placeholder="Логін або email" aria-label="Пошук за логіном або email"
            hx-get="{{ url_for('user.index') }}" hx-trigger="input changed delay:300ms, search"

@@ -1,4 +1,6 @@
-{% extends "base.html" %}
+{% extends "layouts/app.html" %}
+{% block title %}Огляд · {{ config.APP_NAME }}{% endblock %}
+{% block heading %}Огляд{% endblock %}
 {% block content %}
-  <h1 class="text-2xl font-bold">{{ config.APP_NAME }}</h1>
+  <p class="text-base-content/70">Вітаємо, {{ current_user.name }}.</p>
 {% endblock %}

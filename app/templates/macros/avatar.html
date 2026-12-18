@@ -1,0 +1,15 @@
+{#
+  Round avatar with the initials of a login name: taras.moroz50 -> TM, admin -> AD.
+
+  {% from "macros/avatar.html" import avatar %}
+  {{ avatar(user) }}  {{ avatar(user, "w-10") }}
+#}
+{% macro avatar(user, size="w-8") -%}
+  {% set parts = user.name.replace("_", ".").replace("-", ".").split(".") | reject("equalto", "") | list %}
+  {% set initials = parts[0][:1] ~ (parts[1][:1] if parts | length > 1 else parts[0][1:2]) %}
+  <div class="avatar avatar-placeholder" aria-hidden="true">
+    <div class="{{ size }} rounded-full bg-primary/10 text-primary">
+      <span class="text-xs font-semibold">{{ initials | upper }}</span>
+    </div>
+  </div>
+{%- endmacro %}

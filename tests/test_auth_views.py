@@ -169,7 +169,7 @@ def test_logout(client: FlaskClient):
 
 
 @pytest.mark.usefixtures("user")
-def test_navbar_shows_user_and_logout_form(client: FlaskClient):
+def test_sidebar_shows_user_and_logout_form(client: FlaskClient):
     sign_in(client)
     html = client.get("/").get_data(as_text=True)
     assert "ann" in html
