@@ -1,4 +1,4 @@
-"""User account: login name and email, role, password, state, sessions."""
+"""User account: login name and email, role, password, state, sessions, soft deletion."""
 
 import re
 from datetime import datetime
@@ -7,8 +7,16 @@ from typing import TYPE_CHECKING
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from sqlalchemy import CheckConstraint, Enum, String
-from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
+from sqlalchemy import CheckConstraint, Enum, Index, String, event
+from sqlalchemy.orm import (
+    Mapped,
+    ORMExecuteState,
+    Session,
+    mapped_column,
+    relationship,
+    validates,
+    with_loader_criteria,
+)
 
 from app.extensions import db, login_manager
 from app.models.base import Model, UTCDateTime
@@ -42,9 +50,9 @@ class User(Model):
     __tablename__ = "users"
     __table_args__ = (CheckConstraint("password_hash <> ''", name="password_hash_not_empty"),)
 
-    # Login name; sign-in accepts it or the email
-    name: Mapped[str] = mapped_column(String(32), unique=True)
-    email: Mapped[str] = mapped_column(String(EMAIL_MAX_LENGTH), unique=True)
+    # Login name; sign-in accepts it or the email. Both unique among present users (indexes below the class)
+    name: Mapped[str] = mapped_column(String(32))
+    email: Mapped[str] = mapped_column(String(EMAIL_MAX_LENGTH))
     role: Mapped[Role] = mapped_column(
         Enum(
             Role,
@@ -67,6 +75,8 @@ class User(Model):
     last_failed_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     password_reset_requested_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Soft deletion: set when an administrator deletes the user, who then disappears from every query
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
     # passive_deletes: the database removes the tokens (ON DELETE CASCADE)
     tokens: Mapped[list[Token]] = relationship(
@@ -112,7 +122,7 @@ class User(Model):
 
     @property
     def is_active(self) -> bool:  # inactive users cannot log in
-        return self.is_activated and not self.is_blocked
+        return self.is_activated and not self.is_blocked and self.deleted_at is None
 
     def get_id(self) -> str:
         return f"{self.id}:{self.session_version}"
@@ -136,6 +146,34 @@ class User(Model):
         if password_hasher.check_needs_rehash(self.password_hash):
             self.password_hash = password_hasher.hash(password)
         return True
+
+
+# A deleted user frees the login and the email: unique only where deleted_at IS NULL (partial index)
+for _column in (User.name, User.email):
+    Index(
+        f"ix_users_{_column.key}",
+        _column,
+        unique=True,
+        postgresql_where=User.deleted_at.is_(None),
+        sqlite_where=User.deleted_at.is_(None),
+    )
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _hide_deleted_users(state: ORMExecuteState) -> None:
+    """Leave deleted users out of every ORM SELECT; ask for them with execution_options(include_deleted=True).
+
+    The "soft delete" recipe of the SQLAlchemy documentation (with_loader_criteria in do_orm_execute).
+    """
+    if (
+        state.is_select
+        and not state.is_column_load
+        and not state.is_relationship_load
+        and not state.execution_options.get("include_deleted", False)
+    ):
+        state.statement = state.statement.options(
+            with_loader_criteria(User, User.deleted_at.is_(None), include_aliases=True)
+        )
 
 
 @login_manager.user_loader

@@ -6,11 +6,12 @@ from datetime import UTC, datetime, timedelta
 
 import structlog
 from flask_sqlalchemy.pagination import Pagination
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models import Role, Token, TokenPurpose, User
+from app.models.base import utcnow
 from app.schemas.user import UserListQuery
 
 log = structlog.get_logger("app.users")
@@ -138,3 +139,41 @@ def recent_sign_ins(limit: int) -> Sequence[User]:
     return db.session.scalars(
         select(User).where(User.last_login_at.is_not(None)).order_by(User.last_login_at.desc()).limit(limit)
     ).all()
+
+
+# --- deletion ---
+
+
+def deleted_user(user_id: int) -> User | None:
+    """A deleted user by id: every other query leaves them out."""
+    return db.session.scalar(
+        select(User).where(User.id == user_id, User.deleted_at.is_not(None)).execution_options(include_deleted=True)
+    )
+
+
+def delete_user(user: User, admin: User) -> None:
+    """Soft delete: the user disappears, sessions and links stop working, login and email become free."""
+    if user.id == admin.id:
+        raise UserError("you cannot delete yourself")
+    user.deleted_at = utcnow()
+    user.end_all_sessions()
+    db.session.execute(delete(Token).where(Token.user_id == user.id))
+    db.session.commit()
+    log.info("user_deleted", admin_id=admin.id, user_id=user.id)
+
+
+def restore_user(user_id: int, admin: User) -> User:
+    """Bring a deleted user back, unless somebody else took the login or the email meanwhile."""
+    user = deleted_user(user_id)
+    if user is None:
+        raise UserError("no such deleted user")
+    if db.session.scalar(select(User.id).where(or_(User.name == user.name, User.email == user.email))):
+        raise UserError("name or email is already taken")
+    user.deleted_at = None
+    try:
+        db.session.commit()
+    except IntegrityError as error:  # taken by a concurrent request after the check above
+        db.session.rollback()
+        raise UserError("name or email is already taken") from error
+    log.info("user_restored", admin_id=admin.id, user_id=user.id)
+    return user
