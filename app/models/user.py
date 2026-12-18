@@ -29,6 +29,15 @@ class Role(StrEnum):
     ADMIN = "admin"
 
 
+class UserStatus(StrEnum):
+    """The most important state of an account, for one badge in the user list."""
+
+    BLOCKED = "blocked"
+    NOT_ACTIVATED = "not_activated"
+    RESET_REQUESTED = "reset_requested"
+    ACTIVE = "active"
+
+
 class User(Model):
     __tablename__ = "users"
     __table_args__ = (CheckConstraint("password_hash <> ''", name="password_hash_not_empty"),)
@@ -86,6 +95,16 @@ class User(Model):
     @property
     def is_admin(self) -> bool:
         return self.role == Role.ADMIN
+
+    @property
+    def status(self) -> UserStatus:
+        if self.is_blocked:
+            return UserStatus.BLOCKED
+        if not self.is_activated:
+            return UserStatus.NOT_ACTIVATED
+        if self.password_reset_requested_at is not None:
+            return UserStatus.RESET_REQUESTED
+        return UserStatus.ACTIVE
 
     # Flask-Login interface (instead of UserMixin, whose is_active is always True)
     is_authenticated = True

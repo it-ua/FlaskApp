@@ -189,6 +189,19 @@ def test_items_per_page_has_limits(monkeypatch: pytest.MonkeyPatch, value: str):
         create_app("testing")
 
 
+# --- time zone ---
+
+
+def test_timezone_defaults_to_kyiv():
+    assert create_app("testing").config["TIMEZONE"] == "Europe/Kyiv"
+
+
+def test_unknown_timezone_is_rejected(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("TIMEZONE", "Europe/Atlantis")
+    with pytest.raises(ValueError):
+        create_app("testing")
+
+
 # --- application name ---
 
 

@@ -1,4 +1,7 @@
-"""User list: administrators only."""
+"""User list page: administrators only, table, search, pages, local time."""
+
+import re
+from datetime import UTC, datetime
 
 import pytest
 from flask import Flask
@@ -46,6 +49,110 @@ def test_user_list_is_forbidden_to_users(client: FlaskClient):
 def test_user_list_opens_for_admins(client: FlaskClient):
     sign_in(client, "root")
     assert client.get("/users").status_code == 200
+
+
+# --- table ---
+
+
+@pytest.fixture
+def admin_client(client: FlaskClient, admin: User) -> FlaskClient:
+    sign_in(client, admin.name)
+    return client
+
+
+def add_user(name: str, **fields: object) -> User:
+    user = User(name=name, email=f"{name}@example.com", **fields)
+    db.session.add(user)
+    db.session.commit()
+    return user
+
+
+def rows(client: FlaskClient, url: str = "/users") -> list[str]:
+    """Text of the table body rows, tags removed and spaces collapsed."""
+    html = client.get(url).get_data(as_text=True)
+    body = re.search(r"<tbody>(.*?)</tbody>", html, re.DOTALL)
+    assert body, "no table body"
+    return [
+        " ".join(re.sub(r"<[^>]+>", " ", row).split()) for row in re.findall(r"<tr.*?</tr>", body.group(1), re.DOTALL)
+    ]
+
+
+def test_table_shows_login_email_role_status_and_last_login(admin_client: FlaskClient):
+    html = admin_client.get("/users").get_data(as_text=True)
+    headers = [" ".join(re.sub(r"<[^>]+>", "", h).split()) for h in re.findall(r"<th[^>]*>(.*?)</th>", html, re.DOTALL)]
+    assert headers == ["Логін", "Email", "Роль", "Стан", "Останній вхід"]
+    # The administrator signed in just now
+    assert rows(admin_client)[0].startswith("root root@example.com Адміністратор Активний ")
+
+
+@pytest.mark.parametrize(
+    ("fields", "status"),
+    [
+        ({}, "Не активований"),
+        ({"is_blocked": True}, "Заблокований"),
+        ({"password_hash": "x", "password_reset_requested_at": datetime(2026, 7, 1, tzinfo=UTC)}, "Забув пароль"),
+    ],
+)
+def test_status_badges(admin_client: FlaskClient, fields: dict[str, object], status: str):
+    add_user("bob", **fields)
+    assert rows(admin_client)[0] == f"bob bob@example.com Користувач {status} —"
+
+
+def test_last_login_in_the_configured_time_zone(admin_client: FlaskClient, app: Flask):
+    add_user("bob", password_hash="x", last_login_at=datetime(2026, 7, 1, 9, 5, tzinfo=UTC))
+    assert rows(admin_client)[0].endswith("01.07.2026 12:05"), "Kyiv is UTC+3 in summer"
+    app.config["TIMEZONE"] = "UTC"
+    assert rows(admin_client)[0].endswith("01.07.2026 09:05")
+
+
+# --- search ---
+
+
+def test_search_filters_rows_and_keeps_the_query_in_the_field(admin_client: FlaskClient):
+    add_user("bob")
+    add_user("joanna")
+    html = admin_client.get("/users?q=joan").get_data(as_text=True)
+    assert re.search(r'<input[^>]*name="q"[^>]*value="joan"', html)
+    assert [row.split()[0] for row in rows(admin_client, "/users?q=joan")] == ["joanna"]
+
+
+def test_search_without_results(admin_client: FlaskClient):
+    assert "Нікого не знайдено" in admin_client.get("/users?q=nobody").get_data(as_text=True)
+
+
+def test_search_works_without_javascript(admin_client: FlaskClient):
+    html = admin_client.get("/users").get_data(as_text=True)
+    assert re.search(r'<form[^>]*method="get"[^>]*action="/users"', html)
+
+
+# --- pages ---
+
+
+def test_pages_keep_the_search(admin_client: FlaskClient, app: Flask):
+    app.config["ITEMS_PER_PAGE"] = 2
+    for name in ("bob1", "bob2", "bob3", "bob4", "bob5"):
+        add_user(name)
+    html = admin_client.get("/users?q=bob&page=2").get_data(as_text=True)
+    assert [row.split()[0] for row in rows(admin_client, "/users?q=bob&page=2")] == ["bob3", "bob4"]
+    nav = re.search(r'<nav aria-label="Сторінки"[^>]*>(.*?)</nav>', html, re.DOTALL)
+    assert nav, "pagination must be a labelled <nav>"
+    assert re.search(r'<a [^>]*href="/users\?q=bob&amp;page=3"', nav.group(1))
+    assert re.search(r'aria-current="page"[^>]*>\s*2\s*<', nav.group(1))
+
+
+def test_single_page_has_no_pagination(admin_client: FlaskClient):
+    assert 'aria-label="Сторінки"' not in admin_client.get("/users").get_data(as_text=True)
+
+
+def test_page_past_the_end_is_not_found(admin_client: FlaskClient):
+    assert admin_client.get("/users?page=9").status_code == 404
+
+
+@pytest.mark.parametrize("query", ["page=0", "page=two", f"q={'x' * 255}"])
+def test_invalid_query_is_a_bad_request(admin_client: FlaskClient, query: str):
+    response = admin_client.get(f"/users?{query}")
+    assert response.status_code == 400
+    assert "Некоректний запит" in response.get_data(as_text=True)
 
 
 # --- navigation ---

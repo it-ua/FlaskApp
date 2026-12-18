@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError, StatementError
 
 from app.extensions import db
 from app.models import Role, User
-from app.models.user import load_user
+from app.models.user import UserStatus, load_user
 
 pytestmark = pytest.mark.usefixtures("database")
 
@@ -143,6 +143,23 @@ def test_only_activated_and_unblocked_users_are_active():
     assert user.is_active
     user.is_blocked = True
     assert not user.is_active
+
+
+def test_status_shows_the_most_important_state():
+    user = make_user()
+    assert user.status == UserStatus.NOT_ACTIVATED
+    user.set_password(PASSWORD)
+    assert user.status == UserStatus.ACTIVE
+    user.password_reset_requested_at = datetime.now(UTC)
+    assert user.status == UserStatus.RESET_REQUESTED
+    user.is_blocked = True
+    assert user.status == UserStatus.BLOCKED
+
+
+def test_blocked_beats_not_activated():
+    user = make_user()
+    user.is_blocked = True
+    assert user.status == UserStatus.BLOCKED
 
 
 def test_session_id_includes_session_version():

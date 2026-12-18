@@ -4,6 +4,7 @@ from flask import Flask, render_template
 from werkzeug.exceptions import HTTPException
 
 MESSAGES = {
+    400: "Некоректний запит",
     403: "Доступ заборонено",
     404: "Сторінку не знайдено",
 }

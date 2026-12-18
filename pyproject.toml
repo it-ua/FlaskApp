@@ -15,6 +15,7 @@ dependencies = [
     "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.4",
     "structlog>=26.1.0",
+    "tzdata>=2026.6",
 ]
 
 [tool.uv]
