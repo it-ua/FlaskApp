@@ -5,26 +5,27 @@
   {{ pagination(users, "user.index", {"q": query.q} if query.q else {}) }}
 
   `params`: other query parameters every link keeps, such as the search.
-  Nothing is shown when everything fits on one page.
+  Nothing is shown when everything fits on one page. Narrow screens get only ‹, the current page and ›.
 #}
+{% from "macros/icon.html" import icon %}
 {% macro pagination(page, endpoint, params={}) %}
   {% if page.pages > 1 %}
-    <nav aria-label="Сторінки" class="mt-4">
+    <nav aria-label="Сторінки">
       <div class="join">
         {% if page.has_prev %}
-          <a class="join-item btn btn-sm" href="{{ url_for(endpoint, **dict(params, page=page.prev_num)) }}" aria-label="Попередня сторінка">‹</a>
+          <a class="join-item btn btn-sm" href="{{ url_for(endpoint, **dict(params, page=page.prev_num)) }}" aria-label="Попередня сторінка">{{ icon("chevron-left", "size-4") }}</a>
         {% endif %}
         {% for number in page.iter_pages() %}
           {% if number is none %}
-            <span class="join-item btn btn-sm btn-disabled" aria-hidden="true">…</span>
+            <span class="join-item btn btn-sm btn-disabled hidden sm:inline-flex" aria-hidden="true">…</span>
           {% elif number == page.page %}
             <span class="join-item btn btn-sm btn-active" aria-current="page">{{ number }}</span>
           {% else %}
-            <a class="join-item btn btn-sm" href="{{ url_for(endpoint, **dict(params, page=number)) }}">{{ number }}</a>
+            <a class="join-item btn btn-sm hidden sm:inline-flex" href="{{ url_for(endpoint, **dict(params, page=number)) }}">{{ number }}</a>
           {% endif %}
         {% endfor %}
         {% if page.has_next %}
-          <a class="join-item btn btn-sm" href="{{ url_for(endpoint, **dict(params, page=page.next_num)) }}" aria-label="Наступна сторінка">›</a>
+          <a class="join-item btn btn-sm" href="{{ url_for(endpoint, **dict(params, page=page.next_num)) }}" aria-label="Наступна сторінка">{{ icon("chevron-right", "size-4") }}</a>
         {% endif %}
       </div>
     </nav>

@@ -1,2 +1,49 @@
 @import "tailwindcss" source("../app");
-@plugin "./daisyui.mjs";
+
+/* Built-in daisyUI themes: light by default, dark when the system prefers it (no switch) */
+@plugin "./daisyui.mjs" {
+  themes: light --default, dark --prefersdark;
+}
+
+/* Indigo accent (Tailwind indigo-600 on light, indigo-500 on dark) */
+@plugin "./daisyui-theme.mjs" {
+  name: "light";
+  default: true;
+  --color-primary: oklch(51.1% 0.262 276.966);
+  --color-primary-content: oklch(98.5% 0 0);
+}
+
+@plugin "./daisyui-theme.mjs" {
+  name: "dark";
+  prefersdark: true;
+  --color-primary: oklch(58.5% 0.233 277.117);
+  --color-primary-content: oklch(98.5% 0 0);
+}
+
+/* Inter (SIL Open Font License), variable weight; relative to app/static/css/app.css */
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Indigo instead of neutral for the current menu item and focused fields (daisyUI component variables) */
+.menu {
+  --menu-active-bg: color-mix(in oklab, var(--color-primary) 12%, transparent);
+  --menu-active-fg: var(--color-primary);
+}
+
+.input:focus,
+.input:focus-within,
+.select:focus,
+.select:focus-within,
+.textarea:focus {
+  --input-color: var(--color-primary);
+}
+

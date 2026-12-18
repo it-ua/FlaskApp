@@ -36,7 +36,7 @@ def test_form(client: FlaskClient):
     assert html.count('autocomplete="new-password"') == 2
 
 
-def test_navbar_links_to_the_form(client: FlaskClient):
+def test_sidebar_links_to_the_form(client: FlaskClient):
     assert f'href="{URL}"' in client.get("/").get_data(as_text=True)
 
 

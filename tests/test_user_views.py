@@ -2,6 +2,7 @@
 
 import re
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 
 import pytest
 from flask import Flask
@@ -67,22 +68,70 @@ def add_user(name: str, **fields: object) -> User:
     return user
 
 
+class VisibleText(HTMLParser):
+    """Text a screen reader gets: aria-hidden parts (avatars, icons) left out."""
+
+    VOID = frozenset({"area", "br", "col", "hr", "img", "input", "link", "meta", "source", "use", "wbr"})
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+        self.stack: list[bool] = []  # hidden or not, per open element
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag not in self.VOID:
+            self.stack.append(any(self.stack) or ("aria-hidden", "true") in attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag not in self.VOID and self.stack:
+            self.stack.pop()
+
+    def handle_data(self, data: str) -> None:
+        if not any(self.stack):
+            self.parts.append(data)
+
+    @classmethod
+    def of(cls, html: str) -> str:
+        parser = cls()
+        parser.feed(html)
+        return " ".join(" ".join(parser.parts).split())
+
+
 def rows(client: FlaskClient, url: str = "/users") -> list[str]:
-    """Text of the table body rows, tags removed and spaces collapsed."""
+    """Visible text of the table body rows."""
     html = client.get(url).get_data(as_text=True)
     body = re.search(r"<tbody>(.*?)</tbody>", html, re.DOTALL)
     assert body, "no table body"
-    return [
-        " ".join(re.sub(r"<[^>]+>", " ", row).split()) for row in re.findall(r"<tr.*?</tr>", body.group(1), re.DOTALL)
-    ]
+    return [VisibleText.of(row) for row in re.findall(r"<tr.*?</tr>", body.group(1), re.DOTALL)]
 
 
-def test_table_shows_login_email_role_status_and_last_login(admin_client: FlaskClient):
+def test_table_shows_user_with_email_role_status_and_last_login(admin_client: FlaskClient):
     html = admin_client.get("/users").get_data(as_text=True)
-    headers = [" ".join(re.sub(r"<[^>]+>", "", h).split()) for h in re.findall(r"<th[^>]*>(.*?)</th>", html, re.DOTALL)]
-    assert headers == ["Логін", "Email", "Роль", "Стан", "Останній вхід"]
+    headers = [VisibleText.of(h) for h in re.findall(r"<th[^>]*>(.*?)</th>", html, re.DOTALL)]
+    assert headers == ["Користувач", "Роль", "Стан", "Останній вхід"]
     # The administrator signed in just now
     assert rows(admin_client)[0].startswith("root root@example.com Адміністратор Активний ")
+
+
+def test_rows_start_with_an_avatar(admin_client: FlaskClient):
+    html = admin_client.get("/users").get_data(as_text=True)
+    assert re.search(
+        r'<td[^>]*>\s*<div class="flex[^"]*">\s*<div class="avatar[^"]*" aria-hidden="true">.*?RO', html, re.DOTALL
+    )
+
+
+def test_narrow_screens_hide_role_and_last_login(admin_client: FlaskClient):
+    html = admin_client.get("/users").get_data(as_text=True)
+    classes = re.findall(r'<th(?: class="([^"]*)")?>', html)
+    assert classes == ["", "hidden sm:table-cell", "", "hidden md:table-cell"]
+
+
+def test_summary_shows_the_rows_on_this_page(admin_client: FlaskClient, app: Flask):
+    app.config["ITEMS_PER_PAGE"] = 2
+    for name in ("bob1", "bob2", "bob3", "bob4", "bob5"):
+        add_user(name)
+    html = admin_client.get("/users?q=bob&page=2").get_data(as_text=True)
+    assert "Показано 3–4 з 5" in VisibleText.of(html)
 
 
 @pytest.mark.parametrize(
@@ -117,7 +166,9 @@ def test_search_filters_rows_and_keeps_the_query_in_the_field(admin_client: Flas
 
 
 def test_search_without_results(admin_client: FlaskClient):
-    assert "Нікого не знайдено" in admin_client.get("/users?q=nobody").get_data(as_text=True)
+    text = VisibleText.of(admin_client.get("/users?q=nobody").get_data(as_text=True))
+    assert "Нікого не знайдено" in text
+    assert "Спробуйте інший запит" in text
 
 
 def test_search_works_without_javascript(admin_client: FlaskClient):
@@ -198,4 +249,4 @@ def test_not_found_page_uses_the_base_layout(client: FlaskClient):
     assert response.status_code == 404
     html = response.get_data(as_text=True)
     assert "Сторінку не знайдено" in html
-    assert 'aria-label="Головна навігація"' in html
+    assert '<main id="main"' in html, "error pages use a layout"

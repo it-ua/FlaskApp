@@ -49,12 +49,16 @@ install_tailwind() {
 }
 
 install_daisyui() {
-    local file="$root/assets/daisyui.mjs" daisy_stamp="$root/bin/.daisyui-version"
-    if [[ -f "$file" && "$(cat "$daisy_stamp" 2>/dev/null)" == "$DAISYUI_VERSION" ]]; then
+    # daisyui.mjs: components and built-in themes; daisyui-theme.mjs: changes to a theme (our accent color)
+    local daisy_stamp="$root/bin/.daisyui-version" name
+    if [[ -f "$root/assets/daisyui.mjs" && -f "$root/assets/daisyui-theme.mjs" \
+        && "$(cat "$daisy_stamp" 2>/dev/null)" == "$DAISYUI_VERSION" ]]; then
         return
     fi
     mkdir -p "$root/bin"
-    curl -fsSL "https://github.com/saadeghi/daisyui/releases/download/v$DAISYUI_VERSION/daisyui.mjs" -o "$file"
+    for name in daisyui.mjs daisyui-theme.mjs; do
+        curl -fsSL "https://github.com/saadeghi/daisyui/releases/download/v$DAISYUI_VERSION/$name" -o "$root/assets/$name"
+    done
     echo "$DAISYUI_VERSION" > "$daisy_stamp"
 }
 

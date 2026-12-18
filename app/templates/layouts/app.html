@@ -1,0 +1,33 @@
+{#
+  Portal layout: sidebar (daisyUI drawer, a sliding panel on mobile), top bar with the page heading, footer.
+
+  {% extends "layouts/app.html" %}
+  {% block title %}Користувачі · {{ config.APP_NAME }}{% endblock %}
+  {% block heading %}Користувачі{% endblock %}
+  {% block content %}...{% endblock %}
+#}
+{% extends "base.html" %}
+{% from "macros/flash.html" import flash_messages %}
+{% from "macros/icon.html" import icon %}
+{% block body %}
+<div class="drawer lg:drawer-open">
+  <input id="sidebar-toggle" type="checkbox" class="drawer-toggle">
+  <div class="drawer-content flex min-h-screen flex-col">
+    <header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-base-300 bg-base-100/80 px-4 backdrop-blur lg:px-8">
+      <label for="sidebar-toggle" class="btn btn-square btn-ghost btn-sm lg:hidden" aria-label="Відкрити меню">{{ icon("bars-3") }}</label>
+      <h1 class="truncate text-lg font-semibold">{% block heading %}{% endblock %}</h1>
+      <div class="ml-auto flex items-center gap-2">{% block actions %}{% endblock %}</div>
+    </header>
+    <main id="main" class="flex-1 px-4 py-6 lg:px-8">
+      <div class="mx-auto w-full max-w-7xl">
+        {{ flash_messages() }}
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+    <footer class="border-t border-base-300 px-4 py-4 text-sm text-base-content/60 lg:px-8">
+      <p class="mx-auto max-w-7xl">© {{ current_year }} {{ config.APP_NAME }}</p>
+    </footer>
+  </div>
+  {% include "partials/sidebar.html" %}
+</div>
+{% endblock %}

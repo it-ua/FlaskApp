@@ -1,8 +1,12 @@
-"""Users: creation with an invitation, lookup by login, the list. No request, flash or forms here."""
+"""Users: creation with an invitation, lookup by login, the list, dashboard figures. No request, flash or forms here."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 import structlog
 from flask_sqlalchemy.pagination import Pagination
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
@@ -75,3 +79,62 @@ def list_users(query: UserListQuery, per_page: int) -> Pagination:
             or_(User.name.contains(search, autoescape=True), User.email.contains(search, autoescape=True))
         )
     return db.paginate(statement, page=query.page, per_page=per_page)
+
+
+# --- dashboard ---
+
+
+@dataclass(frozen=True)
+class UserCounts:
+    """Every account is in exactly one of active, not_activated, blocked."""
+
+    total: int
+    active: int  # can sign in, also with a pending "forgot password" request
+    signed_in_30_days: int  # active ones that signed in during the last 30 days
+    not_activated: int  # invited, no password yet
+    blocked: int
+    reset_requested: int  # active ones waiting for a password link
+
+
+def user_counts(now: datetime | None = None) -> UserCounts:
+    """All figures in one query (COUNT ... FILTER, on SQLite and PostgreSQL)."""
+    since = (now or datetime.now(UTC)) - timedelta(days=30)
+    activated = User.password_hash.is_not(None)
+    unblocked = User.is_blocked.is_(False)
+    row = db.session.execute(
+        select(
+            func.count(),
+            func.count().filter(unblocked, activated),
+            func.count().filter(unblocked, activated, User.last_login_at >= since),
+            func.count().filter(unblocked, User.password_hash.is_(None)),
+            func.count().filter(User.is_blocked.is_(True)),
+            func.count().filter(unblocked, activated, User.password_reset_requested_at.is_not(None)),
+        ).select_from(User)
+    ).one()
+    return UserCounts(*row)
+
+
+def reset_requests(limit: int) -> Sequence[User]:
+    """Users waiting for a password link, newest request first; blocked ones are not waiting."""
+    return db.session.scalars(
+        select(User)
+        .where(User.password_reset_requested_at.is_not(None), User.is_blocked.is_(False))
+        .order_by(User.password_reset_requested_at.desc())
+        .limit(limit)
+    ).all()
+
+
+def pending_invitations(limit: int) -> Sequence[User]:
+    """Invited users without a password, newest first."""
+    return db.session.scalars(
+        select(User)
+        .where(User.password_hash.is_(None), User.is_blocked.is_(False))
+        .order_by(User.created_at.desc())
+        .limit(limit)
+    ).all()
+
+
+def recent_sign_ins(limit: int) -> Sequence[User]:
+    return db.session.scalars(
+        select(User).where(User.last_login_at.is_not(None)).order_by(User.last_login_at.desc()).limit(limit)
+    ).all()

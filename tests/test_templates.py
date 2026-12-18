@@ -71,22 +71,21 @@ def test_favicon_is_linked_and_served(app: Flask):
         assert response.status_code == 200
 
 
-def test_navbar_is_a_labelled_landmark_with_home_link(app: Flask):
-    html = page(app)
-    nav = re.search(r'<nav class="navbar[^"]*" aria-label="([^"]+)">(.*?)</nav>', html, re.DOTALL)
-    assert nav, "navbar must be a <nav> landmark with aria-label"
-    assert nav.group(1) == "Головна навігація"
-    assert re.search(r'<a [^>]*href="/"[^>]*>FlaskApp</a>', nav.group(2))
+def test_brand_links_home(app: Flask):
+    assert re.search(r'<a [^>]*href="/"[^>]*>.*?FlaskApp.*?</a>', page(app), re.DOTALL)
 
 
 def test_app_name_comes_from_config(app: Flask):
     app.config["APP_NAME"] = "Портал"
     html = page(app)
     assert "<title>Вхід · Портал</title>" in html
-    assert re.search(r'<a [^>]*href="/"[^>]*>Портал</a>', html)
+    assert re.search(r'<a [^>]*href="/"[^>]*>.*?Портал.*?</a>', html, re.DOTALL)
     assert "FlaskApp" not in html
 
 
-def test_navbar_comes_before_main_content(app: Flask):
+def test_skip_link_comes_first(app: Flask):
+    """The portal sidebar follows the content in the page (daisyUI drawer), so keyboard users skip to it."""
     html = page(app)
-    assert html.index("<nav") < html.index("<main")
+    first_link = re.search(r"<a [^>]*>", html[html.index("<body") :])
+    assert first_link
+    assert 'href="#main"' in first_link.group(0)

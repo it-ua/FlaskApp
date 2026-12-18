@@ -1,19 +1,20 @@
-{% extends "base.html" %}
+{% extends "layouts/auth.html" %}
 {% from "macros/form.html" import field, button, form_tag %}
 {% block title %}Вхід · {{ config.APP_NAME }}{% endblock %}
 {% block content %}
-  <div class="card bg-base-100 shadow-sm max-w-sm mx-auto mt-8">
-    <div class="card-body">
-      <h1 class="card-title">Вхід</h1>
-      {% if error %}
-        <div role="alert" class="alert alert-error"><span>{{ error }}</span></div>
-      {% endif %}
-      {% call form_tag(form, url_for("auth.login", next=request.args.get("next"))) %}
-        {{ field(form.login, autocomplete="username", autofocus=true) }}
-        {{ field(form.password, autocomplete="current-password") }}
-        <div class="mt-4">{{ button("Увійти") }}</div>
-      {% endcall %}
-      <a class="link link-hover text-sm" href="{{ url_for('auth.forgot_password') }}">Забули пароль?</a>
-    </div>
+  <h1 class="text-2xl font-semibold">Вхід</h1>
+  <p class="mt-1 text-sm text-base-content/60">Увійдіть, щоб продовжити.</p>
+  {% if error %}
+    <div role="alert" class="alert alert-error mt-6"><span>{{ error }}</span></div>
+  {% endif %}
+  <div class="mt-6">
+    {% call form_tag(form, url_for("auth.login", next=request.args.get("next"))) %}
+      {{ field(form.login, autocomplete="username", autofocus=true) }}
+      {{ field(form.password, autocomplete="current-password") }}
+      <div class="mt-6">{{ button("Увійти", block=true) }}</div>
+    {% endcall %}
   </div>
+  <p class="mt-6 text-center text-sm">
+    <a class="link link-hover link-primary" href="{{ url_for('auth.forgot_password') }}">Забули пароль?</a>
+  </p>
 {% endblock %}

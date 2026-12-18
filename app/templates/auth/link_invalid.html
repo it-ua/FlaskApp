@@ -1,11 +1,7 @@
-{% extends "base.html" %}
+{% extends "layouts/auth.html" %}
 {% block title %}Посилання недійсне · {{ config.APP_NAME }}{% endblock %}
 {% block content %}
-  <div class="card bg-base-100 shadow-sm max-w-sm mx-auto mt-8">
-    <div class="card-body">
-      <h1 class="card-title">Посилання недійсне або застаріле</h1>
-      <p>Кожне посилання працює один раз і має обмежений строк дії. Зверніться до адміністратора по нове.</p>
-      <a class="link" href="{{ url_for('auth.login') }}">Перейти до входу</a>
-    </div>
-  </div>
+  <h1 class="text-2xl font-semibold">Посилання недійсне або застаріле</h1>
+  <p class="mt-2 text-base-content/70">Кожне посилання працює один раз і має обмежений строк дії. Зверніться до адміністратора по нове.</p>
+  <a class="btn btn-primary btn-block mt-6" href="{{ url_for('auth.login') }}">Перейти до входу</a>
 {% endblock %}
