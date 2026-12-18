@@ -1,59 +1,83 @@
 {% extends "layouts/app.html" %}
+{% from "macros/avatar.html" import avatar %}
+{% from "macros/icon.html" import icon %}
 {% from "macros/pagination.html" import pagination %}
-{% set ROLES = {"admin": "Адміністратор", "user": "Користувач"} %}
+{# Class names written out in full: Tailwind finds them by text search #}
 {% set STATUSES = {
-  "blocked": ("Заблокований", "badge-error"),
-  "not_activated": ("Не активований", "badge-warning"),
-  "reset_requested": ("Забув пароль", "badge-info"),
-  "active": ("Активний", "badge-success"),
+  "blocked": ("Заблокований", "badge badge-soft badge-error", "status status-error"),
+  "not_activated": ("Не активований", "badge badge-soft badge-warning", "status status-warning"),
+  "reset_requested": ("Забув пароль", "badge badge-soft badge-info", "status status-info"),
+  "active": ("Активний", "badge badge-soft badge-success", "status status-success"),
 } %}
 {% block title %}Користувачі · {{ config.APP_NAME }}{% endblock %}
 {% block heading %}Користувачі{% endblock %}
 {% block content %}
+  <div class="rounded-box border border-base-300 bg-base-100">
+    {#
+      Without JS the form reloads the page (Enter submits it). With htmx the field searches while typing: GET
+      with its own value only (so back to page 1), the list taken from the full page, the URL pushed into history.
+    #}
+    <form method="get" action="{{ url_for('user.index') }}" role="search" class="border-b border-base-300 p-4">
+      <label class="input w-full sm:max-w-xs">
+        {{ icon("magnifying-glass", "size-4 opacity-50") }}
+        <input type="search" name="q" value="{{ query.q }}" maxlength="254" class="grow"
+               placeholder="Логін або email" aria-label="Пошук за логіном або email"
+               hx-get="{{ url_for('user.index') }}" hx-trigger="input changed delay:300ms, search"
+               hx-target="#user-list" hx-select="#user-list" hx-swap="outerHTML" hx-push-url="true">
+      </label>
+    </form>
 
-  {#
-    Without JS the form reloads the page. With htmx the field searches while typing: GET with its own
-    value only (so back to page 1), the list taken from the full page, the URL pushed into history.
-  #}
-  <form method="get" action="{{ url_for('user.index') }}" role="search" class="mb-4 flex max-w-md gap-2">
-    <input type="search" name="q" value="{{ query.q }}" maxlength="254" class="input w-full"
-           placeholder="Логін або email" aria-label="Пошук за логіном або email"
-           hx-get="{{ url_for('user.index') }}" hx-trigger="input changed delay:300ms, search"
-           hx-target="#user-list" hx-select="#user-list" hx-swap="outerHTML" hx-push-url="true">
-    <button type="submit" class="btn">Шукати</button>
-  </form>
-
-  <div id="user-list">
-    {% if users.total %}
-      <div class="overflow-x-auto bg-base-100 rounded-box shadow-sm">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Логін</th>
-              <th>Email</th>
-              <th>Роль</th>
-              <th>Стан</th>
-              <th>Останній вхід</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for user in users %}
-              {% set label, badge = STATUSES[user.status] %}
+    <div id="user-list">
+      {% if users.total %}
+        <div class="overflow-x-auto">
+          <table class="table">
+            <thead>
               <tr>
-                <td>{{ user.name }}</td>
-                <td>{{ user.email }}</td>
-                <td>{{ ROLES[user.role] }}</td>
-                <td><span class="badge badge-soft {{ badge }}">{{ label }}</span></td>
-                <td>{{ user.last_login_at | local_datetime }}</td>
+                <th>Користувач</th>
+                <th class="hidden sm:table-cell">Роль</th>
+                <th>Стан</th>
+                <th class="hidden md:table-cell">Останній вхід</th>
               </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      <p class="text-sm text-base-content/70 mt-2">Знайдено: {{ users.total }}</p>
-      {{ pagination(users, "user.index", {"q": query.q} if query.q else {}) }}
-    {% else %}
-      <p>Нікого не знайдено.</p>
-    {% endif %}
+            </thead>
+            <tbody>
+              {% for user in users %}
+                {% set label, badge, dot = STATUSES[user.status] %}
+                <tr class="hover:bg-base-200/50">
+                  {# w-full max-w-0: the cell takes the free width and long logins and emails are cut with … #}
+                  <td class="w-full max-w-0">
+                    <div class="flex items-center gap-3">
+                      {{ avatar(user, "w-9") }}
+                      <div class="min-w-0">
+                        <p class="truncate font-medium">{{ user.name }}</p>
+                        <p class="truncate text-sm text-base-content/60">{{ user.email }}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="hidden sm:table-cell">
+                    {% if user.is_admin %}
+                      <span class="inline-flex items-center gap-1.5 font-medium text-primary">{{ icon("shield-check", "size-4") }}Адміністратор</span>
+                    {% else %}
+                      <span class="text-base-content/70">Користувач</span>
+                    {% endif %}
+                  </td>
+                  <td><span class="{{ badge }} gap-1.5 whitespace-nowrap"><span class="{{ dot }}" aria-hidden="true"></span>{{ label }}</span></td>
+                  <td class="hidden whitespace-nowrap tabular-nums text-base-content/70 md:table-cell">{{ user.last_login_at | local_datetime }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 px-4 py-3">
+          <p class="text-sm text-base-content/60">Показано {{ users.first }}–{{ users.last }} з {{ users.total }}</p>
+          {{ pagination(users, "user.index", {"q": query.q} if query.q else {}) }}
+        </div>
+      {% else %}
+        <div class="flex flex-col items-center gap-2 px-4 py-16 text-center">
+          <span class="grid size-12 place-items-center rounded-full bg-base-200 text-base-content/50">{{ icon("magnifying-glass", "size-6") }}</span>
+          <p class="mt-2 font-medium">Нікого не знайдено</p>
+          <p class="text-sm text-base-content/60">Спробуйте інший запит.</p>
+        </div>
+      {% endif %}
+    </div>
   </div>
 {% endblock %}
