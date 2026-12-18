@@ -18,7 +18,21 @@ log = structlog.get_logger("app.users")
 
 
 class UserError(Exception):
-    """An operation that cannot be done; the message is safe to show to an administrator."""
+    """An operation that cannot be done; the message is safe to show to an administrator.
+
+    field: the form field at fault, when there is one (e.g. "name" for a login that is already taken).
+    """
+
+    def __init__(self, message: str, field: str | None = None) -> None:
+        super().__init__(message)
+        self.field = field
+
+
+def _ensure_free(name: str, email: str, user_id: int | None = None) -> None:
+    """Login and email belong to no other present user. The unique indexes enforce it; this names the field."""
+    for field, column, value in (("name", User.name, name), ("email", User.email, email)):
+        if db.session.scalar(select(User.id).where(column == value, User.id != user_id)):
+            raise UserError(f"{field} is already taken", field=field)
 
 
 def get_user(user_id: int) -> User | None:
@@ -38,14 +52,16 @@ def find_by_login(login: str) -> User | None:
     return db.session.scalar(select(User).where(or_(User.name == login, User.email == login)))
 
 
-def create_user(name: str, email: str, role: Role = Role.USER) -> tuple[User, str]:
-    """New user without a password, plus the raw invitation token, in one transaction."""
+def create_user(name: str, email: str, role: Role = Role.USER, admin: User | None = None) -> tuple[User, str]:
+    """New user without a password, plus the raw invitation token, in one transaction.
+
+    admin: who creates the user, for the log; none for the first administrator created from the command line.
+    """
     try:
         user = User(name=name, email=email, role=role)
     except ValueError as error:
         raise UserError(str(error)) from error
-    if db.session.scalar(select(User.id).where(or_(User.name == user.name, User.email == user.email))):
-        raise UserError("name or email is already taken")
+    _ensure_free(user.name, user.email)
     db.session.add(user)
     raw = Token.issue(user, TokenPurpose.INVITE)
     try:
@@ -53,7 +69,7 @@ def create_user(name: str, email: str, role: Role = Role.USER) -> tuple[User, st
     except IntegrityError as error:  # taken by a concurrent request after the check above
         db.session.rollback()
         raise UserError("name or email is already taken") from error
-    log.info("user_created", user_id=user.id, role=user.role.value)
+    log.info("user_created", admin_id=admin.id if admin else None, user_id=user.id, role=user.role.value)
     return user, raw
 
 
@@ -176,8 +192,7 @@ def restore_user(user_id: int, admin: User) -> User:
     user = deleted_user(user_id)
     if user is None:
         raise UserError("no such deleted user")
-    if db.session.scalar(select(User.id).where(or_(User.name == user.name, User.email == user.email))):
-        raise UserError("name or email is already taken")
+    _ensure_free(user.name, user.email, user.id)
     user.deleted_at = None
     try:
         db.session.commit()

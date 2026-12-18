@@ -5,6 +5,11 @@
 {% from "macros/user.html" import role_label, status_badge %}
 {% block title %}Користувачі · {{ config.APP_NAME }}{% endblock %}
 {% block heading %}Користувачі{% endblock %}
+{% block actions %}
+  <a href="{{ url_for('user.create') }}" class="btn btn-primary btn-sm">
+    {{ icon("user-plus", "size-4") }}<span class="sr-only sm:not-sr-only">Додати користувача</span>
+  </a>
+{% endblock %}
 {% block content %}
   <div class="rounded-box border border-base-300 bg-base-100">
     {#

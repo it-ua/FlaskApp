@@ -1,0 +1,41 @@
+{#
+  A password link (invitation or reset) right after it was issued: the only time it is shown.
+  The copy button needs JS and the Clipboard API (HTTPS, localhost); without them the field is selected for Ctrl+C.
+#}
+{% extends "layouts/app.html" %}
+{% from "macros/icon.html" import icon %}
+{% block title %}{{ user.name }} · Користувачі · {{ config.APP_NAME }}{% endblock %}
+{% block heading %}{{ user.name }}{% endblock %}
+{% block content %}
+  <nav aria-label="Ланцюжок навігації" class="breadcrumbs mb-4 text-sm">
+    <ul>
+      <li><a href="{{ url_for('user.index') }}">Користувачі</a></li>
+      <li><a href="{{ url_for('user.show', user_id=user.id) }}">{{ user.name }}</a></li>
+    </ul>
+  </nav>
+
+  <div class="card max-w-2xl border border-base-300 bg-base-100">
+    <div class="card-body gap-4">
+      <div role="status" class="alert alert-success alert-soft">
+        {{ icon("check-circle") }}<span>{{ message }}</span>
+      </div>
+      <p>
+        {% if purpose == "invite" %}За цим посиланням користувач створить пароль.{% else %}За цим посиланням користувач задасть новий пароль; поточний працює, доки посилання не використане.{% endif %}
+        Посилання показується лише зараз: скопіюйте його й передайте користувачу. Діє {{ lifetime }}, спрацьовує один раз.
+      </p>
+      <div x-data="copyField" class="join join-vertical w-full sm:join-horizontal">
+        <input type="text" readonly value="{{ link }}" x-ref="field" @focus="select" aria-label="Посилання"
+               class="input join-item w-full font-mono text-sm">
+        <template x-if="supported">
+          <button type="button" class="btn btn-primary join-item" @click="copy">
+            <span x-show="!copied" class="inline-flex items-center gap-2">{{ icon("clipboard-document", "size-4") }}Копіювати</span>
+            <span x-show="copied" class="inline-flex items-center gap-2">{{ icon("check", "size-4") }}Скопійовано</span>
+          </button>
+        </template>
+      </div>
+      <div>
+        <a href="{{ url_for('user.show', user_id=user.id) }}" class="btn btn-ghost btn-sm">До сторінки користувача</a>
+      </div>
+    </div>
+  </div>
+{% endblock %}

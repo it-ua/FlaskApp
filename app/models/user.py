@@ -26,6 +26,19 @@ if TYPE_CHECKING:
 
 NAME_PATTERN = re.compile(r"[a-z0-9._-]{3,32}")
 EMAIL_MAX_LENGTH = 254
+
+
+def is_valid_name(value: str) -> bool:
+    """Login name rule (lowercase already): 3-32 characters a-z 0-9 . _ -, so never an email."""
+    return NAME_PATTERN.fullmatch(value) is not None
+
+
+def is_valid_email(value: str) -> bool:
+    """Email rule (lowercase already): something@something, at most EMAIL_MAX_LENGTH characters."""
+    local, at, domain = value.partition("@")
+    return bool(local and at and domain) and len(value) <= EMAIL_MAX_LENGTH
+
+
 PASSWORD_MAX_LENGTH = 128
 
 # argon2id with the library defaults (RFC 9106 low-memory profile)
@@ -86,15 +99,14 @@ class User(Model):
     @validates("name")
     def _normalize_name(self, key: str, value: str) -> str:
         value = value.strip().lower()
-        if not NAME_PATTERN.fullmatch(value):
+        if not is_valid_name(value):
             raise ValueError("name: 3-32 characters, a-z 0-9 . _ -")
         return value
 
     @validates("email")
     def _normalize_email(self, key: str, value: str) -> str:
         value = value.strip().lower()
-        local, at, domain = value.partition("@")
-        if not (local and at and domain) or len(value) > EMAIL_MAX_LENGTH:
+        if not is_valid_email(value):
             raise ValueError("invalid email")
         return value
 
