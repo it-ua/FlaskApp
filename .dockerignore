@@ -1,0 +1,16 @@
+# Only what the image needs goes into the build context; secrets never do
+.env
+.env.*
+.git
+.github
+.venv
+.vscode
+.claude
+bin
+tests
+htmlcov
+.coverage
+.pytest_cache
+.ruff_cache
+**/__pycache__
+app/static/css/app.css
