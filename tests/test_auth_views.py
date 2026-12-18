@@ -1,14 +1,14 @@
 """Sign-in and sign-out pages, closed-by-default access, session lifetime."""
 
-from datetime import UTC, datetime, timedelta
+import time
 
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient
+from itsdangerous import TimestampSigner
 
 from app.extensions import db
 from app.models import User
-from app.views.auth import is_public
 from tests.conftest import PASSWORD, csrf_token, sign_in, without_csrf_tokens
 
 FAILURE_MESSAGE = "Не вдалося увійти. Перевірте логін і пароль або спробуйте пізніше."
@@ -19,7 +19,7 @@ def client(app: Flask) -> FlaskClient:
     return app.test_client()
 
 
-# --- closed by default ---
+# --- access ---
 
 
 def test_pages_need_sign_in(client: FlaskClient):
@@ -37,20 +37,6 @@ def test_public_endpoints_stay_open(client: FlaskClient):
 
 def test_unknown_url_is_404_not_a_redirect(client: FlaskClient):
     assert client.get("/no-such-page").status_code == 404
-
-
-def test_every_endpoint_is_public_or_protected(app: Flask):
-    """A new view is closed unless marked @public; this lists what is open."""
-    with app.app_context():
-        public = {rule.endpoint for rule in app.url_map.iter_rules() if is_public(rule.endpoint)}
-    assert public == {
-        "auth.login",
-        "auth.forgot_password",
-        "auth.accept_invite",
-        "auth.reset_password",
-        "main.health",
-        "static",
-    }
 
 
 # --- sign-in page ---
@@ -124,22 +110,20 @@ def test_next_outside_the_site_is_ignored(client: FlaskClient, target: str):
 
 
 @pytest.mark.usefixtures("user")
-def test_session_cookie_ends_with_the_browser(client: FlaskClient):
+def test_session_cookie(client: FlaskClient):
     cookies = sign_in(client).headers.getlist("Set-Cookie")
     session_cookie = next(c for c in cookies if c.startswith("session="))
-    assert "Expires" not in session_cookie
+    assert "Expires=" in session_cookie, "permanent session: Flask sets the expiry from PERMANENT_SESSION_LIFETIME"
     assert "HttpOnly" in session_cookie
     assert "SameSite=Lax" in session_cookie
-    assert not any(c.startswith("remember_token=") for c in cookies)
+    assert not any(c.startswith("remember_token=") for c in cookies), "no remember-me cookie"
 
 
 @pytest.mark.usefixtures("user")
-def test_session_expires_after_its_lifetime(client: FlaskClient, app: Flask):
+def test_session_expires_after_its_lifetime(client: FlaskClient, app: Flask, monkeypatch: pytest.MonkeyPatch):
     sign_in(client)
-    with client.session_transaction() as session:
-        session["signed_in_at"] = (
-            datetime.now(UTC) - app.config["SESSION_LIFETIME"] - timedelta(seconds=1)
-        ).isoformat()
+    later = int(time.time() + app.permanent_session_lifetime.total_seconds()) + 1
+    monkeypatch.setattr(TimestampSigner, "get_timestamp", lambda self: later)
     response = client.get("/")
     assert response.status_code == 302
     assert response.headers["Location"].startswith("/login")

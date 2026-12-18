@@ -12,8 +12,7 @@ POSTGRES_URL = "postgresql+psycopg://user:password@db:5432/db"
 def production_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     monkeypatch.setenv("SECRET_KEY", STRONG_KEY)
     monkeypatch.setenv("DATABASE_URL", POSTGRES_URL)
-    monkeypatch.setenv("ALLOWED_HOSTS", "example.com")
-    monkeypatch.setenv("PUBLIC_URL", "https://example.com")
+    monkeypatch.setenv("SERVER_NAME", "example.com")
     return monkeypatch
 
 
@@ -176,58 +175,21 @@ def test_env_example_builds_database_url_from_postgres_variables(tmp_path: Path)
     assert config["SQLALCHEMY_DATABASE_URI"] == "postgresql+psycopg://postgres:passwd@127.0.0.1:15432/db"
 
 
-# --- allowed hosts ---
+# --- server name (links) ---
 
 
-def test_production_requires_allowed_hosts(production_env: pytest.MonkeyPatch):
-    production_env.delenv("ALLOWED_HOSTS")
+def test_server_name_defaults_to_the_development_server(development_env: pytest.MonkeyPatch):
+    for env in ("development", "testing"):
+        config = create_app(env).config
+        assert (config["SERVER_NAME"], config["PREFERRED_URL_SCHEME"]) == ("localhost:5000", "http")
+
+
+def test_production_requires_server_name(production_env: pytest.MonkeyPatch):
+    production_env.delenv("SERVER_NAME")
     with pytest.raises(ValueError):
         create_app("production")
 
 
-def test_production_allowed_hosts_are_comma_separated(production_env: pytest.MonkeyPatch):
-    production_env.setenv("ALLOWED_HOSTS", "example.com, www.example.com")
-    assert create_app("production").config["TRUSTED_HOSTS"] == ["example.com", "www.example.com"]
-
-
-def test_development_and_testing_accept_any_host(development_env: pytest.MonkeyPatch):
-    assert create_app("development").config["TRUSTED_HOSTS"] is None
-    assert create_app("testing").config["TRUSTED_HOSTS"] is None
-
-
-# --- public URL ---
-
-
-def test_public_url_defaults_to_the_development_server(development_env: pytest.MonkeyPatch):
-    assert create_app("development").config["PUBLIC_URL"] == "http://localhost:5000"
-    assert create_app("testing").config["PUBLIC_URL"] == "http://localhost:5000"
-
-
-def test_public_url_loses_the_trailing_slash(development_env: pytest.MonkeyPatch):
-    development_env.setenv("PUBLIC_URL", "http://localhost:8000/")
-    assert create_app("development").config["PUBLIC_URL"] == "http://localhost:8000"
-
-
-@pytest.mark.parametrize("url", ["localhost:5000", "ftp://example.com", "https://", "https://example.com/?x=1"])
-def test_public_url_must_be_an_http_address(development_env: pytest.MonkeyPatch, url: str):
-    development_env.setenv("PUBLIC_URL", url)
-    with pytest.raises(ValueError):
-        create_app("development")
-
-
-def test_production_requires_public_url(production_env: pytest.MonkeyPatch):
-    production_env.delenv("PUBLIC_URL")
-    with pytest.raises(ValueError):
-        create_app("production")
-
-
-def test_production_public_url_uses_https(production_env: pytest.MonkeyPatch):
-    production_env.setenv("PUBLIC_URL", "http://example.com")
-    with pytest.raises(ValueError):
-        create_app("production")
-
-
-def test_production_public_url_host_is_allowed(production_env: pytest.MonkeyPatch):
-    production_env.setenv("PUBLIC_URL", "https://other.example.com")
-    with pytest.raises(ValueError):
-        create_app("production")
+def test_production_links_use_https(production_env: pytest.MonkeyPatch):
+    production_env.setenv("PREFERRED_URL_SCHEME", "http")
+    assert create_app("production").config["PREFERRED_URL_SCHEME"] == "https"

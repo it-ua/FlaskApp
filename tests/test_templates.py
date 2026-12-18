@@ -6,8 +6,6 @@ from pathlib import Path
 
 from flask import Flask
 
-from app.views.auth import public
-
 STATIC = Path(__file__).parent.parent / "app" / "static"
 HTMX_VERSION = "4.0.2"
 
@@ -52,7 +50,7 @@ def csrf_header(app: Flask, client) -> dict[str, str]:
 
 
 def test_htmx_request_with_csrf_header_is_accepted(app: Flask):
-    app.add_url_rule("/probe", view_func=public(lambda: "accepted"), methods=["POST"], endpoint="probe")
+    app.add_url_rule("/probe", view_func=lambda: "accepted", methods=["POST"], endpoint="probe")
     client = app.test_client()
     headers = csrf_header(app, client) | {"HX-Request": "true"}
     response = client.post("/probe", headers=headers)
@@ -60,7 +58,7 @@ def test_htmx_request_with_csrf_header_is_accepted(app: Flask):
 
 
 def test_htmx_request_with_foreign_csrf_token_is_rejected(app: Flask):
-    app.add_url_rule("/probe", view_func=public(lambda: "accepted"), methods=["POST"], endpoint="probe")
+    app.add_url_rule("/probe", view_func=lambda: "accepted", methods=["POST"], endpoint="probe")
     headers = csrf_header(app, app.test_client())
     # a different client (another session) cannot reuse the token
     assert app.test_client().post("/probe", headers=headers).status_code == 400

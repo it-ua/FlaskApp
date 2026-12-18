@@ -56,14 +56,6 @@ def test_success_message(client: FlaskClient):
     assert "Пароль змінено" in client.get("/").get_data(as_text=True)
 
 
-def test_session_lifetime_is_not_extended(client: FlaskClient):
-    with client.session_transaction() as session:
-        signed_in_at = session["signed_in_at"]
-    change(client)
-    with client.session_transaction() as session:
-        assert session["signed_in_at"] == signed_in_at
-
-
 def test_wrong_current_password(client: FlaskClient, user: User):
     response = change(client, current="wrong")
     assert response.status_code == 200

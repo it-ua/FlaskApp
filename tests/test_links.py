@@ -1,4 +1,4 @@
-"""Links for messages and the command line: built from PUBLIC_URL, never from the request's Host."""
+"""Links for the command line and messages: Flask url_for with SERVER_NAME."""
 
 import pytest
 from flask import Flask
@@ -15,12 +15,6 @@ def test_link_outside_a_request(app: Flask, purpose: TokenPurpose, path: str):
         assert password_link("abc", purpose) == f"http://localhost:5000{path}"
 
 
-def test_link_keeps_a_path_prefix(app: Flask):
-    app.config["PUBLIC_URL"] = "https://example.com/portal"
-    with app.app_context():
-        assert password_link("abc", TokenPurpose.INVITE) == "https://example.com/portal/invite/abc"
-
-
-def test_link_ignores_the_host_of_the_request(app: Flask):
+def test_link_uses_server_name_not_the_request_host(app: Flask):
     with app.test_request_context("/", base_url="http://evil.test"):
         assert password_link("abc", TokenPurpose.INVITE) == "http://localhost:5000/invite/abc"

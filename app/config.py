@@ -3,7 +3,6 @@
 import secrets
 from datetime import timedelta
 from typing import Any, Literal, Self
-from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -29,21 +28,12 @@ class EnvironmentChoice(EnvSettings):
 
 class Settings(EnvSettings):
     password_min_length: int = Field(default=12, ge=1, le=128)
-    # Counted from sign-in; the cookie also ends when the browser closes
+    # PERMANENT_SESSION_LIFETIME: since the last request (Flask refreshes the cookie on each one)
     session_lifetime_hours: int = Field(default=8, ge=1, le=720)
     log_level: LogLevel = "INFO"
-    # Address of the site in links (invitations, password resets); never taken from the request's Host.
-    # Production requires it to be set explicitly (see ProductionSettings).
-    public_url: str = "http://localhost:5000"
-
-    @field_validator("public_url")
-    @classmethod
-    def public_url_is_http(cls, value: str) -> str:
-        value = value.rstrip("/")
-        parts = urlsplit(value)
-        if parts.scheme not in ("http", "https") or not parts.hostname or parts.query or parts.fragment:
-            raise ValueError("PUBLIC_URL must look like https://example.com")
-        return value
+    # Flask's own settings for external links (url_for(..., _external=True)), also outside a request (CLI)
+    server_name: str = "localhost:5000"
+    preferred_url_scheme: Literal["http", "https"] = "http"
 
     def flask_config(self) -> dict[str, Any]:
         return {
@@ -53,11 +43,10 @@ class Settings(EnvSettings):
             "SESSION_COOKIE_HTTPONLY": True,
             "SESSION_COOKIE_SAMESITE": "Lax",
             "PASSWORD_MIN_LENGTH": self.password_min_length,
-            "SESSION_LIFETIME": timedelta(hours=self.session_lifetime_hours),
+            "PERMANENT_SESSION_LIFETIME": timedelta(hours=self.session_lifetime_hours),
             "LOG_LEVEL": self.log_level,
-            "PUBLIC_URL": self.public_url,
-            "TRUSTED_HOSTS": None,
-            "HSTS": False,
+            "SERVER_NAME": self.server_name,
+            "PREFERRED_URL_SCHEME": self.preferred_url_scheme,
             "BEHIND_PROXY": False,
         }
 
@@ -95,16 +84,7 @@ class DevelopmentSettings(Settings):
 class ProductionSettings(Settings):
     secret_key: SecretStr
     database_url: SecretStr
-    # Comma-separated host names the site answers to, e.g. "example.com,www.example.com"
-    allowed_hosts: str
     csrf_enabled: bool = True
-
-    @field_validator("allowed_hosts")
-    @classmethod
-    def allowed_hosts_not_empty(cls, value: str) -> str:
-        if not [host for host in value.split(",") if host.strip()]:
-            raise ValueError("ALLOWED_HOSTS must name at least one host")
-        return value
 
     @field_validator("secret_key")
     @classmethod
@@ -128,18 +108,10 @@ class ProductionSettings(Settings):
         return value
 
     @model_validator(mode="after")
-    def public_url_is_https_and_allowed(self) -> Self:
-        if "public_url" not in self.model_fields_set:
-            raise ValueError("PUBLIC_URL is required in production")
-        parts = urlsplit(self.public_url)
-        if parts.scheme != "https":
-            raise ValueError("PUBLIC_URL must use https in production")
-        if parts.hostname not in self.trusted_hosts():
-            raise ValueError("the host of PUBLIC_URL must be in ALLOWED_HOSTS")
+    def server_name_is_set(self) -> Self:
+        if "server_name" not in self.model_fields_set:
+            raise ValueError("SERVER_NAME is required in production")
         return self
-
-    def trusted_hosts(self) -> list[str]:
-        return [host.strip() for host in self.allowed_hosts.split(",") if host.strip()]
 
     @model_validator(mode="after")
     def csrf_cannot_be_disabled(self) -> Self:
@@ -150,11 +122,10 @@ class ProductionSettings(Settings):
     def flask_config(self) -> dict[str, Any]:
         return super().flask_config() | {
             "SESSION_COOKIE_SECURE": True,
+            "PREFERRED_URL_SCHEME": "https",
             "SECRET_KEY": self.secret_key.get_secret_value(),
             "SQLALCHEMY_DATABASE_URI": self.database_url.get_secret_value(),
             "WTF_CSRF_ENABLED": True,
-            "TRUSTED_HOSTS": self.trusted_hosts(),
-            "HSTS": True,
             "BEHIND_PROXY": True,
         }
 

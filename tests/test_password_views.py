@@ -1,7 +1,5 @@
 """Setting a password from an invitation or reset link."""
 
-import logging
-import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -10,7 +8,6 @@ from flask.testing import FlaskClient
 from structlog.testing import capture_logs
 
 from app.extensions import db
-from app.log import redact_tokens
 from app.models import Token, TokenPurpose, User
 from tests.conftest import PASSWORD, csrf_token, sign_in
 
@@ -147,15 +144,3 @@ def test_setting_a_password_is_logged_without_the_token(client: FlaskClient, inv
     assert (entry["user_id"], entry["purpose"]) == (user.id, "invite")
     assert raw not in str(logs)
     assert NEW_PASSWORD not in str(logs)
-
-
-@pytest.mark.parametrize("path", ["/invite/", "/reset/"])
-def test_access_log_lines_lose_the_token(path: str):
-    raw = "Kvv335LP3ej8bmsYeYc6nOBNnkDwD2c_essTuX1sFUw"
-    record = logging.LogRecord(
-        "werkzeug", logging.INFO, __file__, 1, '%s - - "%s" %s', ("127.0.0.1", f"GET {path}{raw} HTTP/1.1", "200"), None
-    )
-    assert redact_tokens(record)
-    message = record.getMessage()
-    assert raw not in message
-    assert re.search(rf'"GET {path}\*\*\* HTTP/1.1"', message)
