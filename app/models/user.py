@@ -83,6 +83,10 @@ class User(Model):
     def is_activated(self) -> bool:
         return self.password_hash is not None
 
+    @property
+    def is_admin(self) -> bool:
+        return self.role == Role.ADMIN
+
     # Flask-Login interface (instead of UserMixin, whose is_active is always True)
     is_authenticated = True
     is_anonymous = False

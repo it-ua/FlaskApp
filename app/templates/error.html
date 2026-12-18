@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ message }} · {{ config.APP_NAME }}{% endblock %}
+{% block content %}
+  <div class="text-center mt-16">
+    <p class="text-6xl font-bold text-base-content/30">{{ code }}</p>
+    <h1 class="text-2xl font-bold mt-4">{{ message }}</h1>
+    <a class="btn btn-ghost mt-6" href="{{ url_for('main.index') }}">На головну</a>
+  </div>
+{% endblock %}
