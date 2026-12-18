@@ -178,8 +178,8 @@ FlaskApp/
 
 - Образ: багатоетапний `Dockerfile` за гайдом uv (`uv sync --locked --no-dev`), база `python:3.14-slim-trixie`, версії образів зафіксовані; CSS збирається в образі (`scripts/tailwind.sh build`); процес не від root; healthcheck через `/health`.
 - gunicorn: `gunicorn.conf.py`, його логи через той самий formatter structlog (`logconfig_dict`); кількість воркерів стандартною змінною `WEB_CONCURRENCY`. Статику віддає застосунок.
-- `compose.prod.yaml` окремим файлом (`compose.yaml` лишається для Dev): `db` без опублікованих портів, одноразовий `migrate` (`flask db upgrade`), `app` стартує після його успіху (`service_completed_successfully`), `nginx` (`nginx:alpine`) перед `app`: HTTPS (сертифікати з теки на хості), заголовки безпеки, лише свої `Host`. Назовні лише Nginx.
-- CI: окремий job збирає образ без push і перевіряє `/health`.
+- `compose.prod.yaml` окремим файлом (`compose.yaml` лишається для Dev): `db` без опублікованих портів, одноразовий `migrate` (`flask db upgrade`), `app` стартує після його успіху (`service_completed_successfully`), `nginx` (стабільна гілка, `nginx:1.30.x-alpine`) перед `app`: HTTPS (сертифікати з теки на хості), заголовки безпеки, лише свої `Host`. Назовні лише Nginx, тільки на портах 80 і 443: Flask-WTF звіряє Referer з хостом, а Nginx передає `$host` без порту (документований конфіг Flask).
+- CI: окремий job піднімає `compose.prod.yaml` із самопідписаним сертифікатом (без push) і перевіряє `/health`, заголовки, редирект на HTTPS і чужий `Host`.
 - Кроки: 8.1 `Dockerfile` і gunicorn; 8.2 `compose.prod.yaml`; 8.3 Nginx і перевірка `curl -I`; 8.4 CI; 8.5 README.
 
 ## Етапи реалізації (узгоджено 2026-12-16)
@@ -198,7 +198,7 @@ FlaskApp/
 
 ## Стан (2026-12-18)
 
-- Етапи 1–6а змерджено (PR #1–#7). Етап 7 (керування користувачами) у гілці `feature/admin`, кроки 7.1–7.7 зроблено. Пошта (SMTP) окремим кроком пізніше.
+- Етапи 1–7 змерджено (PR #1–#8). Етап 8 (Prod) у гілці `feature/prod`, кроки 8.1–8.5 зроблено, чекає ревью PR. Далі: пошта (SMTP) окремим кроком, історія подій і графіки.
 - Підтверджено: без `APP_ENV` запускається production; Prod не стартує з вимкненим CSRF чи слабким ключем і працює тільки на PostgreSQL; тести беруть лише `TEST_DATABASE_URL`; `/health` відкритий; драйвер psycopg 3.
 - `gh`: другий акаунт `it-ua` користувач додає сам; команди для FlaskApp виконувати з `GH_TOKEN=$(gh auth token --user it-ua)`, активний акаунт не перемикати.
 - Спілкуватися на «ти».
