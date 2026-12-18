@@ -125,6 +125,31 @@ def test_search_works_without_javascript(admin_client: FlaskClient):
     assert re.search(r'<form[^>]*method="get"[^>]*action="/users"', html)
 
 
+def test_search_updates_the_list_while_typing(admin_client: FlaskClient):
+    """htmx 4 sends the field's own value with GET and pushes /users?q=... into history."""
+    html = admin_client.get("/users").get_data(as_text=True)
+    field = re.search(r'<input[^>]*name="q"[^>]*>', html)
+    assert field
+    for attribute in (
+        'hx-get="/users"',
+        'hx-trigger="input changed delay:300ms, search"',
+        'hx-target="#user-list"',
+        'hx-select="#user-list"',
+        'hx-swap="outerHTML"',
+        'hx-push-url="true"',
+    ):
+        assert attribute in field.group(0)
+    assert html.count('id="user-list"') == 1
+
+
+@pytest.mark.parametrize("header", ["HX-Request", "HX-History-Restore-Request"])
+def test_htmx_requests_get_the_full_page(admin_client: FlaskClient, header: str):
+    """hx-select picks the list; the back button needs the whole page (htmx 4 refetches it)."""
+    html = admin_client.get("/users?q=root", headers={header: "true"}).get_data(as_text=True)
+    assert "<html" in html
+    assert 'id="user-list"' in html
+
+
 # --- pages ---
 
 

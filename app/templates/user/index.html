@@ -11,9 +11,15 @@
 {% block content %}
   <h1 class="text-2xl font-bold">Користувачі</h1>
 
+  {#
+    Without JS the form reloads the page. With htmx the field searches while typing: GET with its own
+    value only (so back to page 1), the list taken from the full page, the URL pushed into history.
+  #}
   <form method="get" action="{{ url_for('user.index') }}" role="search" class="flex gap-2 my-4 max-w-md">
     <input type="search" name="q" value="{{ query.q }}" maxlength="254" class="input w-full"
-           placeholder="Логін або email" aria-label="Пошук за логіном або email">
+           placeholder="Логін або email" aria-label="Пошук за логіном або email"
+           hx-get="{{ url_for('user.index') }}" hx-trigger="input changed delay:300ms, search"
+           hx-target="#user-list" hx-select="#user-list" hx-swap="outerHTML" hx-push-url="true">
     <button type="submit" class="btn">Шукати</button>
   </form>
 
