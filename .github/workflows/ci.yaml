@@ -54,3 +54,38 @@ jobs:
           (cd "$RUNNER_TEMP" && grep " $archive\$" checksums.txt | sha256sum --check -)
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
       - run: $RUNNER_TEMP/gitleaks git --redact --verbose .
+
+  image:
+    name: Production image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Settings and a self-signed certificate for this check only
+        run: |
+          {
+            echo "SECRET_KEY=$(openssl rand -hex 32)"
+            echo "POSTGRES_USER=app"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "SERVER_NAME=localhost"
+          } > .env
+          mkdir certs
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=localhost" \
+            -addext "subjectAltName=DNS:localhost" -keyout certs/privkey.pem -out certs/fullchain.pem
+          chmod 644 certs/privkey.pem
+      # Builds the image, runs the migrations, waits for the health checks
+      - run: docker compose -f compose.prod.yaml up -d --build --wait
+      - name: Health, security headers, HTTPS only, own host names only
+        run: |
+          curl -fsS --cacert certs/fullchain.pem https://localhost/health
+          headers="$(curl -fsSI --cacert certs/fullchain.pem https://localhost/login)"
+          for name in content-security-policy strict-transport-security x-content-type-options x-frame-options referrer-policy; do
+            grep -qi "^$name:" <<<"$headers" || { echo "missing header: $name"; exit 1; }
+          done
+          curl -sI http://localhost/login | grep -qi "^location: https://localhost/login"
+          if curl -s -H "Host: other.example" http://localhost/; then echo "a foreign Host got a response"; exit 1; fi
+      - if: failure()
+        run: docker compose -f compose.prod.yaml logs
+      - if: always()
+        run: docker compose -f compose.prod.yaml down -v

@@ -8,6 +8,7 @@ htmlcov/
 .ruff_cache/
 
 # Secrets and local config
+certs/
 .env
 .env.*
 !.env.example
