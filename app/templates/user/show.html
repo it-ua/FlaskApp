@@ -1,8 +1,14 @@
 {% extends "layouts/app.html" %}
 {% from "macros/avatar.html" import avatar %}
+{% from "macros/icon.html" import icon %}
 {% from "macros/user.html" import role_label, status_badge %}
 {% block title %}{{ user.name }} · Користувачі · {{ config.APP_NAME }}{% endblock %}
 {% block heading %}{{ user.name }}{% endblock %}
+{% block actions %}
+  <a href="{{ url_for('user.edit', user_id=user.id) }}" class="btn btn-sm">
+    {{ icon("pencil-square", "size-4") }}<span class="sr-only sm:not-sr-only">Редагувати</span>
+  </a>
+{% endblock %}
 
 {% macro detail(term) %}
   <div class="flex flex-col gap-1 px-5 py-4 sm:flex-row sm:gap-4">

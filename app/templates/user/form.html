@@ -1,0 +1,50 @@
+{#
+  New user (user is none) or editing one. No role field on the own account: an administrator cannot change it.
+#}
+{% extends "layouts/app.html" %}
+{% from "macros/form.html" import field, button, form_tag %}
+{% from "macros/user.html" import role_label %}
+{% set heading = user.name if user else "Новий користувач" %}
+{% block title %}{{ heading }} · Користувачі · {{ config.APP_NAME }}{% endblock %}
+{% block heading %}{{ heading }}{% endblock %}
+{% block content %}
+  <nav aria-label="Ланцюжок навігації" class="breadcrumbs mb-4 text-sm">
+    <ul>
+      <li><a href="{{ url_for('user.index') }}">Користувачі</a></li>
+      {% if user %}
+        <li><a href="{{ url_for('user.show', user_id=user.id) }}">{{ user.name }}</a></li>
+        <li><span aria-current="page">Редагування</span></li>
+      {% else %}
+        <li><span aria-current="page">Новий користувач</span></li>
+      {% endif %}
+    </ul>
+  </nav>
+
+  <div class="card max-w-lg border border-base-300 bg-base-100">
+    <div class="card-body">
+      {% if not user %}
+        <p class="text-sm text-base-content/60">Пароль користувач створить сам за посиланням-запрошенням, яке з'явиться після збереження.</p>
+      {% endif %}
+      {% if error %}
+        <div role="alert" class="alert alert-error"><span>{{ error }}</span></div>
+      {% endif %}
+      {% call form_tag(form, url_for("user.edit", user_id=user.id) if user else url_for("user.create")) %}
+        {{ field(form.name, autocomplete="off", autofocus=true, maxlength=32) }}
+        {{ field(form.email, type="email", autocomplete="off", maxlength=254) }}
+        {% if form.role %}
+          {{ field(form.role) }}
+        {% else %}
+          <div class="fieldset">
+            <span class="label">Роль</span>
+            <p>{{ role_label(user) }}</p>
+            <p class="text-sm text-base-content/60">Свою роль змінити не можна.</p>
+          </div>
+        {% endif %}
+        <div class="mt-6 flex gap-2">
+          {{ button("Зберегти" if user else "Створити") }}
+          <a href="{{ url_for('user.show', user_id=user.id) if user else url_for('user.index') }}" class="btn btn-ghost">Скасувати</a>
+        </div>
+      {% endcall %}
+    </div>
+  </div>
+{% endblock %}

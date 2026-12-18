@@ -31,6 +31,7 @@ ICONS = [
     "key",
     "magnifying-glass",
     "no-symbol",
+    "pencil-square",  # edit
     "shield-check",
     "squares-2x2",
     "user-circle",

@@ -166,6 +166,42 @@ def recent_sign_ins(limit: int) -> Sequence[User]:
     ).all()
 
 
+EDITABLE_FIELDS = ("name", "email", "role")
+
+
+def update_user(user: User, name: str, email: str, role: Role, admin: User) -> list[str]:
+    """Change the login, email and role; returns the names of the changed fields.
+
+    An administrator cannot change their own role. On a refusal nothing changes (the session is rolled back).
+    """
+    if user.id == admin.id and role != user.role:
+        raise UserError("you cannot change your own role", field="role")
+    before = {field: getattr(user, field) for field in EDITABLE_FIELDS}
+    try:
+        # no_autoflush: the check below must not send the new values to the database before it runs
+        with db.session.no_autoflush:
+            user.name = name
+            user.email = email
+            user.role = role
+            _ensure_free(user.name, user.email, user.id)
+    except ValueError as error:
+        db.session.rollback()
+        raise UserError(str(error)) from error
+    except UserError:
+        db.session.rollback()
+        raise
+    changed = [field for field, value in before.items() if getattr(user, field) != value]
+    if not changed:
+        return []
+    try:
+        db.session.commit()
+    except IntegrityError as error:  # taken by a concurrent request after the check above
+        db.session.rollback()
+        raise UserError("name or email is already taken") from error
+    log.info("user_updated", admin_id=admin.id, user_id=user.id, fields=changed)
+    return changed
+
+
 # --- deletion ---
 
 
