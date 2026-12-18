@@ -3,6 +3,7 @@
 import secrets
 from datetime import timedelta
 from typing import Any, Literal, Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -33,9 +34,22 @@ class Settings(EnvSettings):
     # PERMANENT_SESSION_LIFETIME: since the last request (Flask refreshes the cookie on each one)
     session_lifetime_hours: int = Field(default=8, ge=1, le=720)
     log_level: LogLevel = "INFO"
+    # Rows on one page of a list (db.paginate allows at most 100)
+    items_per_page: int = Field(default=20, ge=1, le=100)
+    # Times are stored in UTC and shown in this zone (IANA name)
+    timezone: str = "Europe/Kyiv"
     # Flask's own settings for external links (url_for(..., _external=True)), also outside a request (CLI)
     server_name: str = "localhost:5000"
     preferred_url_scheme: Literal["http", "https"] = "http"
+
+    @field_validator("timezone")
+    @classmethod
+    def timezone_exists(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as error:
+            raise ValueError(f"unknown TIMEZONE {value!r}, expected an IANA name like Europe/Kyiv") from error
+        return value
 
     def flask_config(self) -> dict[str, Any]:
         return {
@@ -48,6 +62,8 @@ class Settings(EnvSettings):
             "PASSWORD_MIN_LENGTH": self.password_min_length,
             "PERMANENT_SESSION_LIFETIME": timedelta(hours=self.session_lifetime_hours),
             "LOG_LEVEL": self.log_level,
+            "ITEMS_PER_PAGE": self.items_per_page,
+            "TIMEZONE": self.timezone,
             "SERVER_NAME": self.server_name,
             "PREFERRED_URL_SCHEME": self.preferred_url_scheme,
             "BEHIND_PROXY": False,

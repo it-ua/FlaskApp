@@ -170,6 +170,38 @@ def test_password_min_length_from_environment(monkeypatch: pytest.MonkeyPatch):
     assert create_app("testing").config["PASSWORD_MIN_LENGTH"] == 15
 
 
+# --- list pages ---
+
+
+def test_items_per_page_defaults_to_20():
+    assert create_app("testing").config["ITEMS_PER_PAGE"] == 20
+
+
+def test_items_per_page_from_environment(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ITEMS_PER_PAGE", "50")
+    assert create_app("testing").config["ITEMS_PER_PAGE"] == 50
+
+
+@pytest.mark.parametrize("value", ["0", "101"])
+def test_items_per_page_has_limits(monkeypatch: pytest.MonkeyPatch, value: str):
+    monkeypatch.setenv("ITEMS_PER_PAGE", value)
+    with pytest.raises(ValueError):
+        create_app("testing")
+
+
+# --- time zone ---
+
+
+def test_timezone_defaults_to_kyiv():
+    assert create_app("testing").config["TIMEZONE"] == "Europe/Kyiv"
+
+
+def test_unknown_timezone_is_rejected(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("TIMEZONE", "Europe/Atlantis")
+    with pytest.raises(ValueError):
+        create_app("testing")
+
+
 # --- application name ---
 
 
