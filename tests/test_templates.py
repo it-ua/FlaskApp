@@ -79,6 +79,14 @@ def test_navbar_is_a_labelled_landmark_with_home_link(app: Flask):
     assert re.search(r'<a [^>]*href="/"[^>]*>FlaskApp</a>', nav.group(2))
 
 
+def test_app_name_comes_from_config(app: Flask):
+    app.config["APP_NAME"] = "Портал"
+    html = page(app)
+    assert "<title>Вхід · Портал</title>" in html
+    assert re.search(r'<a [^>]*href="/"[^>]*>Портал</a>', html)
+    assert "FlaskApp" not in html
+
+
 def test_navbar_comes_before_main_content(app: Flask):
     html = page(app)
     assert html.index("<nav") < html.index("<main")

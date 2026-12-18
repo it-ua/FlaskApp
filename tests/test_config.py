@@ -74,6 +74,12 @@ def test_development_enables_debug(development_env: pytest.MonkeyPatch):
     assert not app.config["SESSION_COOKIE_SECURE"]
 
 
+def test_development_database_defaults_to_the_compose_container(development_env: pytest.MonkeyPatch):
+    """The defaults of .env.example: user postgres, password passwd, port 15432, database db."""
+    expected = "postgresql+psycopg://postgres:passwd@127.0.0.1:15432/db"
+    assert create_app("development").config["SQLALCHEMY_DATABASE_URI"] == expected
+
+
 # --- CSRF ---
 
 
@@ -162,6 +168,18 @@ def test_password_min_length_default():
 def test_password_min_length_from_environment(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("PASSWORD_MIN_LENGTH", "15")
     assert create_app("testing").config["PASSWORD_MIN_LENGTH"] == 15
+
+
+# --- application name ---
+
+
+def test_app_name_defaults_to_flaskapp():
+    assert create_app("testing").config["APP_NAME"] == "FlaskApp"
+
+
+def test_app_name_from_environment(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("APP_NAME", "Портал")
+    assert create_app("testing").config["APP_NAME"] == "Портал"
 
 
 # --- .env.example ---

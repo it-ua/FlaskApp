@@ -27,6 +27,8 @@ class EnvironmentChoice(EnvSettings):
 
 
 class Settings(EnvSettings):
+    # Shown in page titles and the navigation bar
+    app_name: str = Field(default="FlaskApp", min_length=1)
     password_min_length: int = Field(default=12, ge=1, le=128)
     # PERMANENT_SESSION_LIFETIME: since the last request (Flask refreshes the cookie on each one)
     session_lifetime_hours: int = Field(default=8, ge=1, le=720)
@@ -39,6 +41,7 @@ class Settings(EnvSettings):
         return {
             "DEBUG": False,
             "TESTING": False,
+            "APP_NAME": self.app_name,
             "SESSION_COOKIE_SECURE": False,
             "SESSION_COOKIE_HTTPONLY": True,
             "SESSION_COOKIE_SAMESITE": "Lax",
@@ -69,7 +72,8 @@ class TestingSettings(Settings):
 class DevelopmentSettings(Settings):
     log_level: LogLevel = "DEBUG"
     secret_key: SecretStr = Field(min_length=1)
-    database_url: str = f"{POSTGRES_DRIVER}://flaskapp:flaskapp@localhost:5432/flaskapp"
+    # The compose.yaml container with the .env.example values
+    database_url: str = f"{POSTGRES_DRIVER}://postgres:passwd@127.0.0.1:15432/db"
     csrf_enabled: bool = True
 
     def flask_config(self) -> dict[str, Any]:
