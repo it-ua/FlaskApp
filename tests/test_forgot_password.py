@@ -6,7 +6,7 @@ from flask.testing import FlaskClient
 from structlog.testing import capture_logs
 
 from app.models import Token, User
-from tests.conftest import PASSWORD, csrf_token, sign_in
+from tests.conftest import PASSWORD, csrf_token, sign_in, without_csrf_tokens
 
 ANSWER = "Запит прийнято. Зверніться до адміністратора, щоб отримати посилання для нового пароля."
 
@@ -47,7 +47,7 @@ def test_unknown_login_gets_the_same_answer(client: FlaskClient):
     unknown_page = client.get("/login").get_data(as_text=True)
     assert (known.status_code, known.headers["Location"]) == (unknown.status_code, unknown.headers["Location"])
     assert ANSWER in unknown_page
-    assert known_page == unknown_page
+    assert without_csrf_tokens(known_page) == without_csrf_tokens(unknown_page)
 
 
 def test_request_changes_nothing_else(client: FlaskClient, user: User):

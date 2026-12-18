@@ -83,6 +83,14 @@ def csrf_token(client: FlaskClient, path: str = "/login") -> str:
     return match.group(1)
 
 
+CSRF_VALUES = re.compile(r'("X-CSRFToken": "|name="csrf_token"[^>]*value=")[^"]+')
+
+
+def without_csrf_tokens(html: str) -> str:
+    """CSRF tokens carry a timestamp in seconds: two pages differ in them when a second passes between requests."""
+    return CSRF_VALUES.sub(r"\1<csrf>", html)
+
+
 def sign_in(client: FlaskClient, login: str = "ann", password: str = PASSWORD, next_: str | None = None):
     url = "/login" if next_ is None else f"/login?next={quote(next_, safe='')}"
     return client.post(url, data={"login": login, "password": password, "csrf_token": csrf_token(client)})

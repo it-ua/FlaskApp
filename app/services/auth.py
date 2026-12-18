@@ -136,3 +136,28 @@ def request_password_reset(login: str) -> None:
         user.password_reset_requested_at = utcnow()
         db.session.commit()
     log.info("password_reset_requested", **login_fields(login, user))
+
+
+def change_password(user: User, current: str, new: str) -> LoginResult:
+    """Change one's own password. A wrong current password counts as a failed sign-in, with the same pause.
+
+    On success every session of the user ends; the caller signs the current one in again.
+    """
+    if _is_paused(user):
+        _spend_verification_time()
+        log.warning("password_change_failed", user_id=user.id, outcome=LoginResult.PAUSED.value)
+        return LoginResult.PAUSED
+    if not user.check_password(current):
+        user.failed_logins += 1
+        user.last_failed_login_at = utcnow()
+        db.session.commit()
+        log.warning("password_change_failed", user_id=user.id, outcome=LoginResult.WRONG_PASSWORD.value)
+        return LoginResult.WRONG_PASSWORD
+    user.set_password(new)
+    user.end_all_sessions()
+    user.failed_logins = 0
+    user.last_failed_login_at = None
+    user.password_reset_requested_at = None
+    db.session.commit()
+    log.info("password_changed", user_id=user.id)
+    return LoginResult.OK

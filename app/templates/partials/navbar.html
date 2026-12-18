@@ -5,6 +5,7 @@
   <div class="navbar-end gap-2">
     {% if current_user.is_authenticated %}
       <span>{{ current_user.name }}</span>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('auth.change_own_password') }}">Змінити пароль</a>
       {# Sign-out changes state, so it is a POST form with the CSRF token, never a link #}
       <form method="post" action="{{ url_for('auth.logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

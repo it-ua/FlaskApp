@@ -9,7 +9,7 @@ from flask.testing import FlaskClient
 from app.extensions import db
 from app.models import User
 from app.views.auth import is_public
-from tests.conftest import PASSWORD, csrf_token, sign_in
+from tests.conftest import PASSWORD, csrf_token, sign_in, without_csrf_tokens
 
 FAILURE_MESSAGE = "Не вдалося увійти. Перевірте логін і пароль або спробуйте пізніше."
 
@@ -78,8 +78,11 @@ def test_every_failure_shows_the_same_page(client: FlaskClient):
     wrong = sign_in(client, "ann", "wrong").get_data(as_text=True)
     unknown = sign_in(client, "nobody", "wrong").get_data(as_text=True)
     assert FAILURE_MESSAGE in wrong
-    strip = lambda html: html.replace("ann", "").replace("nobody", "")
-    assert strip(wrong).split('name="csrf_token"')[0] == strip(unknown).split('name="csrf_token"')[0]
+
+    def normalized(html: str) -> str:  # the typed login is echoed back into the form
+        return without_csrf_tokens(html).replace("ann", "").replace("nobody", "")
+
+    assert normalized(wrong) == normalized(unknown)
     assert client.get("/").status_code == 302
 
 

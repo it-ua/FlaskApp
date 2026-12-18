@@ -24,15 +24,33 @@ def min_password_length(form: Form, field: Field) -> None:
         raise ValidationError(f"Пароль має містити щонайменше {minimum} символів.")
 
 
-class SetPasswordForm(FlaskForm):
-    password = PasswordField(
+def new_password_field() -> PasswordField:
+    return PasswordField(
         "Новий пароль",
-        validators=[DataRequired("Введіть пароль."), min_password_length, Length(max=PASSWORD_MAX_LENGTH)],
+        validators=[
+            DataRequired("Введіть пароль."),
+            min_password_length,
+            Length(max=PASSWORD_MAX_LENGTH, message=f"Пароль має містити не більше {PASSWORD_MAX_LENGTH} символів."),
+        ],
     )
-    confirm = PasswordField(
+
+
+def confirm_field() -> PasswordField:
+    return PasswordField(
         "Повторіть пароль",
         validators=[DataRequired("Повторіть пароль."), EqualTo("password", "Паролі не збігаються.")],
     )
+
+
+class SetPasswordForm(FlaskForm):
+    password = new_password_field()
+    confirm = confirm_field()
+
+
+class ChangePasswordForm(FlaskForm):
+    current = PasswordField("Поточний пароль", validators=[DataRequired("Введіть поточний пароль.")])
+    password = new_password_field()
+    confirm = confirm_field()
 
 
 class ForgotPasswordForm(FlaskForm):

@@ -11,10 +11,17 @@ from flask_login import current_user, login_user, logout_user
 from werkzeug.wrappers import Response
 
 from app.extensions import login_manager
-from app.forms.auth import ForgotPasswordForm, LoginForm, SetPasswordForm
-from app.models import TokenPurpose
+from app.forms.auth import ChangePasswordForm, ForgotPasswordForm, LoginForm, SetPasswordForm
+from app.models import TokenPurpose, User
 from app.models.base import utcnow
-from app.services.auth import authenticate, link_user, request_password_reset, set_password_from_link
+from app.services.auth import (
+    LoginResult,
+    authenticate,
+    change_password,
+    link_user,
+    request_password_reset,
+    set_password_from_link,
+)
 
 bp = Blueprint("auth", __name__)
 log = structlog.get_logger("app.auth")
@@ -33,6 +40,14 @@ def is_public(endpoint: str) -> bool:
     if endpoint == "static":
         return True
     return getattr(current_app.view_functions[endpoint], "is_public", False)
+
+
+def signed_in_user() -> User:
+    """The real User behind current_user, for code that needs the type (pages are closed by default)."""
+    user = current_user._get_current_object()  # pyright: ignore[reportAttributeAccessIssue]
+    if not isinstance(user, User):
+        raise TypeError("no signed-in user on a page that requires sign-in")
+    return user
 
 
 def safe_next(target: str | None) -> str:
@@ -150,3 +165,26 @@ def accept_invite(token: str) -> Response | tuple[str, int] | str:
 @public
 def reset_password(token: str) -> Response | tuple[str, int] | str:
     return password_page(token, TokenPurpose.PASSWORD_RESET)
+
+
+@bp.route("/account/password", methods=["GET", "POST"])
+def change_own_password() -> Response | str:
+    form = ChangePasswordForm()
+    error = None
+    if form.validate_on_submit():
+        user = signed_in_user()
+        result = change_password(user, form.current.data or "", form.password.data or "")
+        if result is LoginResult.OK:
+            # Every session ended with the new session version; sign this one in again, same lifetime
+            signed_in_at = session.get(SIGNED_IN_AT)
+            login_user(user)
+            session[SIGNED_IN_AT] = signed_in_at
+            flash("Пароль змінено. Інші сесії завершено.", "success")
+            return redirect(url_for("main.index"))
+        if result is LoginResult.PAUSED:
+            error = "Забагато невдалих спроб, спробуйте пізніше."
+        else:
+            form.current.errors = ["Неправильний поточний пароль."]
+    elif form.is_submitted():
+        log.info("form_invalid", form="change_password", fields=sorted(form.errors))
+    return render_template("auth/change_password.html", form=form, error=error)
