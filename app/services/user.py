@@ -1,11 +1,13 @@
-"""Users: creation with an invitation, lookup by login. No request, flash or forms here."""
+"""Users: creation with an invitation, lookup by login, the list. No request, flash or forms here."""
 
 import structlog
+from flask_sqlalchemy.pagination import Pagination
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models import Role, Token, TokenPurpose, User
+from app.schemas.user import UserListQuery
 
 log = structlog.get_logger("app.users")
 
@@ -59,3 +61,17 @@ def issue_password_reset(user: User) -> str:
     db.session.commit()
     log.info("password_reset_issued", user_id=user.id)
     return raw
+
+
+def list_users(query: UserListQuery, per_page: int) -> Pagination:
+    """One page of users sorted by login; `query.q` is part of the login or email (% and _ match themselves).
+
+    A page past the end aborts with 404 (db.paginate's error_out); the first page always exists.
+    """
+    statement = select(User).order_by(User.name)
+    if query.q:
+        search = query.q.lower()  # names and emails are stored in lower case
+        statement = statement.where(
+            or_(User.name.contains(search, autoescape=True), User.email.contains(search, autoescape=True))
+        )
+    return db.paginate(statement, page=query.page, per_page=per_page)

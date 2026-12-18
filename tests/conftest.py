@@ -15,6 +15,7 @@ from app.models import User
 CONFIG_VARIABLES = (
     "APP_ENV",
     "APP_NAME",
+    "ITEMS_PER_PAGE",
     "SECRET_KEY",
     "DATABASE_URL",
     "TEST_DATABASE_URL",
