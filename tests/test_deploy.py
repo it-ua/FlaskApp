@@ -134,3 +134,66 @@ def test_application_is_not_published(prod: dict):
     """Only Nginx is reachable from outside."""
     assert "ports" not in prod["services"]["app"]
     assert prod["services"]["app"]["restart"] == "unless-stopped"
+
+
+# --- Nginx (checked live with curl -I, see README) ---
+
+NGINX = (ROOT / "nginx" / "templates" / "default.conf.template").read_text()
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; "
+    "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+)
+
+
+@pytest.mark.parametrize(
+    ("header", "value"),
+    [
+        ("Content-Security-Policy", CSP),
+        ("Strict-Transport-Security", "max-age=31536000"),
+        ("X-Content-Type-Options", "nosniff"),
+        ("X-Frame-Options", "DENY"),
+        ("Referrer-Policy", "same-origin"),
+    ],
+)
+def test_security_headers_on_every_response(header: str, value: str):
+    """`always`: on error responses too."""
+    assert f'add_header {header} "{value}" always;' in NGINX
+
+
+def test_only_own_host_names_are_served():
+    """Unknown names: no TLS handshake, and the connection is closed without a response (444)."""
+    default = re.search(r"server \{[^}]*default_server[^}]*\}", NGINX)
+    assert default
+    assert "ssl_reject_handshake on;" in default.group(0)
+    assert "return 444;" in default.group(0)
+    assert NGINX.count("server_name ${SERVER_NAME};") == 2
+
+
+def test_plain_http_redirects_to_https():
+    assert "return 301 https://$host$request_uri;" in NGINX
+
+
+def test_proxy_passes_what_proxyfix_trusts():
+    """ProxyFix(x_for=1, x_proto=1, x_host=1): one value each, set (not appended) by Nginx."""
+    for line in (
+        "proxy_pass http://app:8000;",
+        "proxy_set_header X-Forwarded-For $remote_addr;",
+        "proxy_set_header X-Forwarded-Proto $scheme;",
+        "proxy_set_header X-Forwarded-Host $host;",
+    ):
+        assert line in NGINX
+
+
+def test_nginx_version_is_hidden_by_every_server():
+    assert re.search(r"^server_tokens off;$", NGINX, re.MULTILINE), "at the top level, not inside one server"
+
+
+def test_only_nginx_is_published(prod: dict):
+    published = {name for name, service in prod["services"].items() if "ports" in service}
+    assert published == {"nginx"}
+    nginx = prod["services"]["nginx"]
+    assert nginx["ports"] == ["80:80", "443:443"], "the CSRF Referer check needs the standard ports"
+    assert re.search(r":\d+\.\d+\.\d+-alpine$", nginx["image"])
+    assert "./nginx/templates:/etc/nginx/templates:ro" in nginx["volumes"]
+    assert any(volume.endswith(":/etc/nginx/certs:ro") for volume in nginx["volumes"])
+    assert nginx["depends_on"]["app"]["condition"] == "service_healthy"

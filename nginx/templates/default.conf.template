@@ -1,0 +1,56 @@
+# Nginx in front of the application (compose.prod.yaml). The official image fills in ${SERVER_NAME}
+# from the environment at start (envsubst on /etc/nginx/templates); Nginx's own $variables stay as they are.
+# Security headers and the allowed host names live here, not in the application (CLAUDE.md, Безпека).
+
+# No Nginx version in the Server header and on error pages, for every server below
+server_tokens off;
+
+# Any other host name: no TLS handshake, and plain HTTP connections are closed without a response
+server {
+    listen 80 default_server;
+    listen 443 ssl default_server;
+    ssl_reject_handshake on;
+    return 444;
+}
+
+server {
+    listen 80;
+    server_name ${SERVER_NAME};
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${SERVER_NAME};
+
+    # Certificate and key from the host (CERTS_DIR), e.g. from Let's Encrypt
+    ssl_certificate /etc/nginx/certs/fullchain.pem;
+    ssl_certificate_key /etc/nginx/certs/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:TLS:10m;
+    ssl_session_timeout 1d;
+
+    # Forms of this application are small
+    client_max_body_size 1m;
+
+    gzip on;
+    gzip_types text/css application/javascript image/svg+xml;
+
+    # On every response, errors included (always). The pages have no inline scripts or styles (a test checks it).
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    # Links to the password pages carry a token in the URL: never send it to other sites
+    add_header Referrer-Policy "same-origin" always;
+
+    location / {
+        proxy_pass http://app:8000;
+        # One value each, set rather than appended: the application trusts exactly one proxy (ProxyFix)
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+    }
+}

@@ -1,4 +1,4 @@
-# Production: PostgreSQL, migrations, the application (gunicorn) and Nginx in front.
+# Production: PostgreSQL, migrations, the application (gunicorn) and Nginx in front of it.
 #   docker compose -f compose.prod.yaml up -d --build
 # Settings come from .env (see .env.example); only Nginx is reachable from outside.
 name: flaskapp-prod
@@ -47,6 +47,24 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+
+  # The only service reachable from outside: HTTPS, security headers, own host names only
+  nginx:
+    image: nginx:1.30.9-alpine
+    restart: unless-stopped
+    # Standard ports only: Flask-WTF checks the Referer against the host, which Nginx passes without a port ($host)
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SERVER_NAME: ${SERVER_NAME:?set SERVER_NAME in .env}
+    volumes:
+      - ./nginx/templates:/etc/nginx/templates:ro
+      # fullchain.pem and privkey.pem
+      - ${CERTS_DIR:-./certs}:/etc/nginx/certs:ro
+    depends_on:
+      app:
+        condition: service_healthy
 
 volumes:
   db-data:
