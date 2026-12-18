@@ -1,0 +1,11 @@
+{#
+  Heroicons (outline, 24 px) from the local sprite app/static/img/icons.svg; add new ones in scripts/icons.py.
+
+  {% from "macros/icon.html" import icon %}
+  {{ icon("users") }}  {{ icon("home", "size-4") }}
+
+  Decorative: aria-hidden, so a button or link with only an icon needs its own aria-label.
+#}
+{% macro icon(name, size="size-5") -%}
+  <svg class="{{ size }} shrink-0" aria-hidden="true"><use href="{{ url_for('static', filename='img/icons.svg') }}#{{ name }}"></use></svg>
+{%- endmacro %}

@@ -106,3 +106,17 @@ def user(database: None) -> User:
     db.session.add(user)
     db.session.commit()
     return user
+
+
+APP_SOURCES = "\n".join(
+    path.read_text() for path in (Path(__file__).parent.parent / "app").rglob("*") if path.suffix in {".html", ".py"}
+)
+
+
+def assert_tailwind_finds_classes(html: str) -> None:
+    """Tailwind scans source files as text: a class built from pieces (btn-{{ kind }}) never gets into the CSS."""
+    for value in re.findall(r'class="([^"]*)"', html):
+        for name in value.split():
+            assert re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", APP_SOURCES), (
+                f"{name!r} is not in app/ as a whole word"
+            )

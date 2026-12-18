@@ -14,6 +14,20 @@
   "TextAreaField": "textarea",
   "BooleanField": "checkbox",
 } %}
+{# Class names written out in full: Tailwind finds them by text search, never "btn-" ~ kind #}
+{% set ERROR_CLASSES = {
+  "input": "input-error",
+  "select": "select-error",
+  "textarea": "textarea-error",
+  "checkbox": "checkbox-error",
+} %}
+{% set BUTTON_CLASSES = {
+  "primary": "btn btn-primary",
+  "neutral": "btn btn-neutral",
+  "ghost": "btn btn-ghost",
+  "error": "btn btn-error",
+  "link": "btn btn-link",
+} %}
 
 {# One field: label, input and its errors. Extra keyword arguments become attributes of the input. #}
 {% macro field(f) %}
@@ -21,7 +35,7 @@
   {% set attrs = {"class": base if base == "checkbox" else base ~ " w-full"} %}
   {% if f.errors %}
     {% set attrs = dict(attrs, **{
-      "class": attrs["class"] ~ " " ~ base ~ "-error",
+      "class": attrs["class"] ~ " " ~ ERROR_CLASSES[base],
       "aria-invalid": "true",
       "aria-describedby": f.id ~ "-errors",
     }) %}
@@ -44,7 +58,7 @@
 
 {# kind: daisyUI button colour (primary, secondary, error, ghost...) #}
 {% macro button(text, kind="primary", type="submit") -%}
-  <button type="{{ type }}" class="btn btn-{{ kind }}">{{ text }}</button>
+  <button type="{{ type }}" class="{{ BUTTON_CLASSES[kind] }}">{{ text }}</button>
 {%- endmacro %}
 
 {# POST form with the CSRF token; the body comes from {% call %}. Extra keyword arguments become attributes. #}
