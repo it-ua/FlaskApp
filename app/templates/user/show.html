@@ -1,0 +1,97 @@
+{% extends "layouts/app.html" %}
+{% from "macros/avatar.html" import avatar %}
+{% from "macros/icon.html" import icon %}
+{% from "macros/user.html" import role_label, status_badge %}
+{% block title %}{{ user.name }} · Користувачі · {{ config.APP_NAME }}{% endblock %}
+{% block heading %}{{ user.name }}{% endblock %}
+{% block actions %}
+  <a href="{{ url_for('user.edit', user_id=user.id) }}" class="btn btn-sm">
+    {{ icon("pencil-square", "size-4") }}<span class="sr-only sm:not-sr-only">Редагувати</span>
+  </a>
+{% endblock %}
+
+{% macro detail(term) %}
+  <div class="flex flex-col gap-1 px-5 py-4 sm:flex-row sm:gap-4">
+    <dt class="text-sm text-base-content/60 sm:w-48 sm:shrink-0">{{ term }}</dt>
+    <dd class="min-w-0 break-words">{{ caller() }}</dd>
+  </div>
+{% endmacro %}
+
+{# One action: what it does, and a POST form with the CSRF token (state changes only by POST) #}
+{% macro action(url, title, description, label, icon_name, classes) %}
+  <div class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+    <div class="min-w-0">
+      <p class="font-medium">{{ title }}</p>
+      <p class="text-sm text-base-content/60">{{ description }}</p>
+    </div>
+    <form method="post" action="{{ url }}" class="shrink-0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="{{ classes }}">{{ icon(icon_name, "size-4") }}{{ label }}</button>
+    </form>
+  </div>
+{% endmacro %}
+
+{% block content %}
+  <nav aria-label="Ланцюжок навігації" class="breadcrumbs mb-4 text-sm">
+    <ul>
+      <li><a href="{{ url_for('user.index') }}">Користувачі</a></li>
+      <li><span aria-current="page">{{ user.name }}</span></li>
+    </ul>
+  </nav>
+
+  <div class="max-w-3xl rounded-box border border-base-300 bg-base-100">
+    <div class="flex items-center gap-4 border-b border-base-300 p-5">
+      {{ avatar(user, "w-14") }}
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-lg font-semibold">{{ user.name }}</p>
+        <p class="truncate text-sm text-base-content/60">{{ user.email }}</p>
+      </div>
+      {{ status_badge(user) }}
+    </div>
+
+    <dl class="divide-y divide-base-300">
+      {% call detail("Логін") %}{{ user.name }}{% endcall %}
+      {% call detail("Email") %}{{ user.email }}{% endcall %}
+      {% call detail("Роль") %}{{ role_label(user) }}{% endcall %}
+      {% call detail("Стан") %}{{ status_badge(user) }}{% endcall %}
+      {% call detail("Створено") %}<span class="tabular-nums">{{ user.created_at | local_datetime }}</span>{% endcall %}
+      {% call detail("Останній вхід") %}<span class="tabular-nums">{{ user.last_login_at | local_datetime }}</span>{% endcall %}
+      {% call detail("Невдалі спроби входу") %}<span class="tabular-nums">{{ user.failed_logins }}</span>{% endcall %}
+      {% call detail("Запит нового пароля") %}<span class="tabular-nums">{{ user.password_reset_requested_at | local_datetime }}</span>{% endcall %}
+    </dl>
+  </div>
+
+  <section class="mt-6 max-w-3xl rounded-box border border-base-300 bg-base-100" aria-labelledby="actions-title">
+    <h2 id="actions-title" class="border-b border-base-300 px-5 py-4 font-semibold">Дії</h2>
+    <div class="divide-y divide-base-300">
+      {% if user.is_activated %}
+        {{ action(url_for("user.reset_link", user_id=user.id), "Новий пароль",
+                  "Посилання, за яким користувач задасть новий пароль. Поточний працює, доки посилання не використане.",
+                  "Видати посилання", "key", "btn btn-sm") }}
+      {% else %}
+        {{ action(url_for("user.invite", user_id=user.id), "Запрошення",
+                  "Нове посилання для створення пароля; попереднє перестане працювати.",
+                  "Нове запрошення", "envelope", "btn btn-sm") }}
+      {% endif %}
+      {% if user.id != current_user.id %}
+        {% if user.is_blocked %}
+          {{ action(url_for("user.unblock", user_id=user.id), "Блокування",
+                    "Користувач заблокований і не може входити.",
+                    "Розблокувати", "check-circle", "btn btn-sm") }}
+        {% else %}
+          {{ action(url_for("user.block", user_id=user.id), "Блокування",
+                    "Користувач не зможе входити, усі його сесії завершаться.",
+                    "Заблокувати", "no-symbol", "btn btn-sm btn-error btn-outline") }}
+        {% endif %}
+        {# Deleting asks for confirmation on its own page, so here it is a link #}
+        <div class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div class="min-w-0">
+            <p class="font-medium">Видалення</p>
+            <p class="text-sm text-base-content/60">Користувач зникне зі списків; відновити можна зі списку видалених.</p>
+          </div>
+          <a href="{{ url_for('user.delete', user_id=user.id) }}" class="btn btn-sm btn-error btn-outline shrink-0">{{ icon("trash", "size-4") }}Видалити</a>
+        </div>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

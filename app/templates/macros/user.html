@@ -1,0 +1,29 @@
+{#
+  Pieces of a user account shown on several pages.
+
+  {% from "macros/user.html" import role_label, status_badge %}
+  {{ role_label(user) }}  {{ status_badge(user) }}
+#}
+{% from "macros/icon.html" import icon %}
+
+{# Class names written out in full: Tailwind finds them by text search #}
+{% set STATUSES = {
+  "blocked": ("Заблокований", "badge badge-soft badge-error", "status status-error"),
+  "not_activated": ("Не активований", "badge badge-soft badge-warning", "status status-warning"),
+  "reset_requested": ("Забув пароль", "badge badge-soft badge-info", "status status-info"),
+  "active": ("Активний", "badge badge-soft badge-success", "status status-success"),
+} %}
+
+{# The most important state in one badge (User.status) #}
+{% macro status_badge(user) -%}
+  {% set label, badge, dot = STATUSES[user.status] %}
+  <span class="{{ badge }} gap-1.5 whitespace-nowrap"><span class="{{ dot }}" aria-hidden="true"></span>{{ label }}</span>
+{%- endmacro %}
+
+{% macro role_label(user) -%}
+  {% if user.is_admin %}
+    <span class="inline-flex items-center gap-1.5 font-medium text-primary">{{ icon("shield-check", "size-4") }}Адміністратор</span>
+  {% else %}
+    <span class="text-base-content/70">Користувач</span>
+  {% endif %}
+{%- endmacro %}

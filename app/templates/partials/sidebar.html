@@ -6,11 +6,16 @@
 {% from "macros/avatar.html" import avatar %}
 {% set collapsed = session.get("sidebar_collapsed", False) %}
 
-{% macro item(endpoint, icon_name, label, collapsed) %}
-  {% set current = request.endpoint == endpoint %}
+{#
+  section: a blueprint whose other pages (e.g. a user page under the user list) keep the item highlighted;
+  aria-current is "page" on the item's own page and "true" elsewhere in the section.
+#}
+{% macro item(endpoint, icon_name, label, collapsed, section=none) %}
+  {% set page = request.endpoint == endpoint %}
+  {% set current = page or (section and request.blueprint == section) %}
   <li>
     <a href="{{ url_for(endpoint) }}" class="{{ 'menu-active' if current }}{{ ' lg:tooltip lg:tooltip-right' if collapsed }}"
-       {%- if current %} aria-current="page"{% endif %}{% if collapsed %} data-tip="{{ label }}"{% endif %}>
+       {%- if current %} aria-current="{{ 'page' if page else 'true' }}"{% endif %}{% if collapsed %} data-tip="{{ label }}"{% endif %}>
       {{ icon(icon_name) }}
       <span class="{{ 'lg:hidden' if collapsed }}">{{ label }}</span>
     </a>
@@ -31,7 +36,7 @@
         {{ item("main.index", "home", "Огляд", collapsed) }}
         {% if current_user.is_admin %}
           <li class="menu-title{{ ' lg:hidden' if collapsed }}">Адміністрування</li>
-          {{ item("user.index", "users", "Користувачі", collapsed) }}
+          {{ item("user.index", "users", "Користувачі", collapsed, section="user") }}
         {% endif %}
         <li class="menu-title{{ ' lg:hidden' if collapsed }}">Акаунт</li>
         {{ item("auth.change_own_password", "key", "Змінити пароль", collapsed) }}

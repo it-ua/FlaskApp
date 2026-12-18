@@ -4,7 +4,8 @@ from urllib.parse import urlsplit
 
 import structlog
 from flask import Blueprint, Flask, flash, redirect, render_template, request, session, url_for
-from flask_login import current_user, login_required, login_user, logout_user
+from flask_login import current_user, login_required, login_url, login_user, logout_user
+from flask_wtf.csrf import CSRFError
 from werkzeug.wrappers import Response
 
 from app.extensions import login_manager
@@ -18,6 +19,7 @@ from app.services.auth import (
     request_password_reset,
     set_password_from_link,
 )
+from app.views.error import render_error
 
 bp = Blueprint("auth", __name__)
 log = structlog.get_logger("app.auth")
@@ -50,6 +52,37 @@ def init_app(app: Flask) -> None:
     login_manager.login_view = "auth.login"  # pyright: ignore[reportAttributeAccessIssue]
     login_manager.login_message = "Увійдіть, щоб відкрити цю сторінку."
     login_manager.login_message_category = "info"
+    login_manager.unauthorized_handler(unauthorized)
+    app.register_error_handler(CSRFError, csrf_error)
+
+
+def is_htmx() -> bool:
+    return request.headers.get("HX-Request") == "true"
+
+
+def unauthorized() -> Response:
+    """Flask-Login's default (message, redirect to sign-in with next), except for htmx requests.
+
+    fetch follows a redirect by itself, so htmx would swap the sign-in page into a part of the page. Instead it gets
+    401 with HX-Redirect (handled by htmx 4 for any status) and loads the sign-in page as a whole; next is the page
+    the user was on (HX-Current-URL), not the URL of the htmx request.
+    """
+    flash(login_manager.login_message, login_manager.login_message_category)
+    if not is_htmx():
+        return redirect(login_url(login_manager.login_view, next_url=request.url))
+    next_url = request.headers.get("HX-Current-URL") or request.url
+    response = Response(status=401)
+    response.headers["HX-Redirect"] = login_url(login_manager.login_view, next_url=next_url)
+    return response
+
+
+def csrf_error(error: CSRFError) -> Response | tuple[str, int]:
+    """An expired session cookie takes the CSRF token with it, so an htmx POST fails here before the sign-in check:
+    without a signed-in user it is the same case as an ended session. Anything else is a bad request.
+    """
+    if is_htmx() and not current_user.is_authenticated:
+        return unauthorized()
+    return render_error(error)
 
 
 @bp.route("/login", methods=["GET", "POST"])

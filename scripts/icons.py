@@ -16,12 +16,15 @@ from pathlib import Path
 HEROICONS_VERSION = "2.2.0"
 ICONS = [
     "arrow-right-start-on-rectangle",  # sign out
+    "arrow-uturn-left",  # restore
     "bars-3",  # open the sidebar on mobile
+    "check",  # copied
     "check-circle",
     "chevron-double-left",  # collapse the sidebar
     "chevron-double-right",  # expand the sidebar
     "chevron-left",
     "chevron-right",
+    "clipboard-document",  # copy a link
     "clock",
     "envelope",
     "exclamation-triangle",
@@ -29,8 +32,10 @@ ICONS = [
     "key",
     "magnifying-glass",
     "no-symbol",
+    "pencil-square",  # edit
     "shield-check",
     "squares-2x2",
+    "trash",  # delete
     "user-circle",
     "user-plus",
     "users",

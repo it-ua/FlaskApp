@@ -89,3 +89,17 @@ def test_skip_link_comes_first(app: Flask):
     first_link = re.search(r"<a [^>]*>", html[html.index("<body") :])
     assert first_link
     assert 'href="#main"' in first_link.group(0)
+
+
+ALPINE_VERSION = "3.17.6"
+
+
+def test_alpine_csp_build_is_pinned_and_local_with_its_license():
+    assert f'version:"{ALPINE_VERSION}"' in (STATIC / "js" / "alpine-csp.min.js").read_text()
+    assert "MIT License" in (STATIC / "js" / "alpine-LICENSE.txt").read_text()
+
+
+def test_components_load_before_alpine(app: Flask):
+    """Deferred scripts run in order: app.js registers its components on alpine:init, before Alpine starts."""
+    scripts = re.findall(r'<script src="([^"]+)" defer></script>', page(app))
+    assert scripts == ["/static/js/htmx.min.js", "/static/js/app.js", "/static/js/alpine-csp.min.js"]
