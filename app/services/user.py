@@ -21,6 +21,15 @@ class UserError(Exception):
     """An operation that cannot be done; the message is safe to show to an administrator."""
 
 
+def get_user(user_id: int) -> User | None:
+    """A present (not deleted) user by id.
+
+    A query, not session.get(): that returns an object from the session without SQL, so the filter of deleted
+    users would not apply to one deleted in the same session.
+    """
+    return db.session.scalar(select(User).where(User.id == user_id))
+
+
 def find_by_login(login: str) -> User | None:
     """Sign-in accepts the name or the email (a name cannot contain @)."""
     login = login.strip().lower()

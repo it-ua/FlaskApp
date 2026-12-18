@@ -10,6 +10,7 @@ from flask.testing import FlaskClient
 
 from app.extensions import db
 from app.models import Role, User
+from app.services.user import delete_user
 from tests.conftest import PASSWORD, sign_in
 
 
@@ -250,3 +251,63 @@ def test_not_found_page_uses_the_base_layout(client: FlaskClient):
     html = response.get_data(as_text=True)
     assert "Сторінку не знайдено" in html
     assert '<main id="main"' in html, "error pages use a layout"
+
+
+# --- user page ---
+
+
+def test_user_page_needs_sign_in(client: FlaskClient, admin: User):
+    response = client.get(f"/users/{admin.id}")
+    assert response.status_code == 302
+    assert response.headers["Location"] == f"/login?next=%2Fusers%2F{admin.id}"
+
+
+def test_user_page_is_forbidden_to_users(client: FlaskClient, user: User):
+    sign_in(client)
+    assert client.get(f"/users/{user.id}").status_code == 403
+
+
+def test_unknown_or_deleted_user_is_not_found(admin_client: FlaskClient, admin: User):
+    bob = add_user("bob")
+    delete_user(bob, admin)
+    assert admin_client.get(f"/users/{bob.id}").status_code == 404
+    assert admin_client.get("/users/999").status_code == 404
+
+
+def test_user_page_shows_the_account(admin_client: FlaskClient):
+    bob = add_user(
+        "bob",
+        password_hash="x",
+        created_at=datetime(2026, 6, 1, 12, 0, tzinfo=UTC),
+        last_login_at=datetime(2026, 7, 1, 9, 5, tzinfo=UTC),
+        failed_logins=3,
+        password_reset_requested_at=datetime(2026, 7, 2, 10, 0, tzinfo=UTC),
+    )
+    html = admin_client.get(f"/users/{bob.id}").get_data(as_text=True)
+    assert re.search(r"<h1[^>]*>bob</h1>", html)
+    text = VisibleText.of(html)
+    for detail in (
+        "Логін bob",
+        "Email bob@example.com",
+        "Роль Користувач",
+        "Стан Забув пароль",
+        "Створено 01.06.2026 15:00",
+        "Останній вхід 01.07.2026 12:05",
+        "Невдалі спроби входу 3",
+        "Запит нового пароля 02.07.2026 13:00",
+    ):
+        assert detail in text
+
+
+def test_user_page_leads_back_to_the_list(admin_client: FlaskClient):
+    bob = add_user("bob")
+    html = admin_client.get(f"/users/{bob.id}").get_data(as_text=True)
+    assert re.search(r'<nav[^>]*class="breadcrumbs[^"]*"[^>]*>.*?<a href="/users">Користувачі</a>', html, re.DOTALL)
+    # The sidebar keeps the section highlighted; the page itself is not the list
+    assert re.search(r'<a href="/users" class="menu-active[^"]*" aria-current="true"', html)
+
+
+def test_rows_link_to_the_user_page(admin_client: FlaskClient):
+    bob = add_user("bob")
+    html = admin_client.get("/users?q=bob").get_data(as_text=True)
+    assert re.search(rf'<a href="/users/{bob.id}"[^>]*>bob</a>', html)

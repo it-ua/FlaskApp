@@ -116,3 +116,9 @@ def test_user_sees_only_the_own_account(client: FlaskClient, user: User):
     assert "ann@example.com" in page
     assert "Усього користувачів" not in page
     assert 'href="/account/password"' in client.get("/").get_data(as_text=True)
+
+
+def test_names_link_to_the_user_pages(admin_client: FlaskClient):
+    forgot = add("forgot", password_reset_requested_at=NOW)
+    html = admin_client.get("/").get_data(as_text=True)
+    assert re.search(rf'<a href="/users/{forgot.id}"[^>]*>forgot</a>', html)

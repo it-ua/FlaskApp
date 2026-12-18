@@ -28,7 +28,7 @@
           <li class="flex items-center gap-3 px-5 py-3">
             {{ avatar(user) }}
             <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-medium">{{ user.name }}</p>
+              <p class="truncate text-sm font-medium"><a href="{{ url_for('user.show', user_id=user.id) }}" class="link link-hover">{{ user.name }}</a></p>
               <p class="truncate text-xs text-base-content/60">{{ user.email }}</p>
             </div>
             <span class="whitespace-nowrap text-xs tabular-nums text-base-content/60">{{ user[date] | local_datetime }}</span>

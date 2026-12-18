@@ -1,0 +1,43 @@
+{% extends "layouts/app.html" %}
+{% from "macros/avatar.html" import avatar %}
+{% from "macros/user.html" import role_label, status_badge %}
+{% block title %}{{ user.name }} · Користувачі · {{ config.APP_NAME }}{% endblock %}
+{% block heading %}{{ user.name }}{% endblock %}
+
+{% macro detail(term) %}
+  <div class="flex flex-col gap-1 px-5 py-4 sm:flex-row sm:gap-4">
+    <dt class="text-sm text-base-content/60 sm:w-48 sm:shrink-0">{{ term }}</dt>
+    <dd class="min-w-0 break-words">{{ caller() }}</dd>
+  </div>
+{% endmacro %}
+
+{% block content %}
+  <nav aria-label="Ланцюжок навігації" class="breadcrumbs mb-4 text-sm">
+    <ul>
+      <li><a href="{{ url_for('user.index') }}">Користувачі</a></li>
+      <li><span aria-current="page">{{ user.name }}</span></li>
+    </ul>
+  </nav>
+
+  <div class="max-w-3xl rounded-box border border-base-300 bg-base-100">
+    <div class="flex items-center gap-4 border-b border-base-300 p-5">
+      {{ avatar(user, "w-14") }}
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-lg font-semibold">{{ user.name }}</p>
+        <p class="truncate text-sm text-base-content/60">{{ user.email }}</p>
+      </div>
+      {{ status_badge(user) }}
+    </div>
+
+    <dl class="divide-y divide-base-300">
+      {% call detail("Логін") %}{{ user.name }}{% endcall %}
+      {% call detail("Email") %}{{ user.email }}{% endcall %}
+      {% call detail("Роль") %}{{ role_label(user) }}{% endcall %}
+      {% call detail("Стан") %}{{ status_badge(user) }}{% endcall %}
+      {% call detail("Створено") %}<span class="tabular-nums">{{ user.created_at | local_datetime }}</span>{% endcall %}
+      {% call detail("Останній вхід") %}<span class="tabular-nums">{{ user.last_login_at | local_datetime }}</span>{% endcall %}
+      {% call detail("Невдалі спроби входу") %}<span class="tabular-nums">{{ user.failed_logins }}</span>{% endcall %}
+      {% call detail("Запит нового пароля") %}<span class="tabular-nums">{{ user.password_reset_requested_at | local_datetime }}</span>{% endcall %}
+    </dl>
+  </div>
+{% endblock %}

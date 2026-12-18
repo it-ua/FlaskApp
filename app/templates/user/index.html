@@ -2,13 +2,7 @@
 {% from "macros/avatar.html" import avatar %}
 {% from "macros/icon.html" import icon %}
 {% from "macros/pagination.html" import pagination %}
-{# Class names written out in full: Tailwind finds them by text search #}
-{% set STATUSES = {
-  "blocked": ("Заблокований", "badge badge-soft badge-error", "status status-error"),
-  "not_activated": ("Не активований", "badge badge-soft badge-warning", "status status-warning"),
-  "reset_requested": ("Забув пароль", "badge badge-soft badge-info", "status status-info"),
-  "active": ("Активний", "badge badge-soft badge-success", "status status-success"),
-} %}
+{% from "macros/user.html" import role_label, status_badge %}
 {% block title %}Користувачі · {{ config.APP_NAME }}{% endblock %}
 {% block heading %}Користувачі{% endblock %}
 {% block content %}
@@ -41,26 +35,19 @@
             </thead>
             <tbody>
               {% for user in users %}
-                {% set label, badge, dot = STATUSES[user.status] %}
                 <tr class="hover:bg-base-200/50">
                   {# w-full max-w-0: the cell takes the free width and long logins and emails are cut with … #}
                   <td class="w-full max-w-0">
                     <div class="flex items-center gap-3">
                       {{ avatar(user, "w-9") }}
                       <div class="min-w-0">
-                        <p class="truncate font-medium">{{ user.name }}</p>
+                        <p class="truncate font-medium"><a href="{{ url_for('user.show', user_id=user.id) }}" class="link link-hover">{{ user.name }}</a></p>
                         <p class="truncate text-sm text-base-content/60">{{ user.email }}</p>
                       </div>
                     </div>
                   </td>
-                  <td class="hidden sm:table-cell">
-                    {% if user.is_admin %}
-                      <span class="inline-flex items-center gap-1.5 font-medium text-primary">{{ icon("shield-check", "size-4") }}Адміністратор</span>
-                    {% else %}
-                      <span class="text-base-content/70">Користувач</span>
-                    {% endif %}
-                  </td>
-                  <td><span class="{{ badge }} gap-1.5 whitespace-nowrap"><span class="{{ dot }}" aria-hidden="true"></span>{{ label }}</span></td>
+                  <td class="hidden sm:table-cell">{{ role_label(user) }}</td>
+                  <td>{{ status_badge(user) }}</td>
                   <td class="hidden whitespace-nowrap tabular-nums text-base-content/70 md:table-cell">{{ user.last_login_at | local_datetime }}</td>
                 </tr>
               {% endfor %}
