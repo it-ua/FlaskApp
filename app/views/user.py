@@ -1,4 +1,4 @@
-"""User management for administrators: list, user page, new user, editing."""
+"""User management for administrators: list, user page, new user, editing, blocking, password links."""
 
 import structlog
 from flask import (
@@ -21,11 +21,23 @@ from app.models import Role, TokenPurpose, User
 from app.models.token import LIFETIMES
 from app.schemas.user import UserListQuery
 from app.services.link import password_link
-from app.services.user import UserError, create_user, get_user, list_users, update_user
+from app.services.user import (
+    UserError,
+    block_user,
+    create_user,
+    get_user,
+    issue_password_reset,
+    list_users,
+    reissue_invite,
+    unblock_user,
+    update_user,
+)
 from app.views.auth import signed_in_user
 from app.views.decorators import admin_required
 
 log = structlog.get_logger()
+
+WRONG_LINK = "Для цього користувача таке посилання видати не можна."
 
 FIELD_ERRORS = {
     "name": "Цей логін уже зайнятий.",
@@ -127,3 +139,56 @@ def link_page(user: User, raw: str, purpose: TokenPurpose, message: str) -> Resp
     )
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+# --- actions on the user page: POST only (CSRF), back to the page with a message ---
+
+
+def back_to(user: User, message: str, category: str = "success") -> Response:
+    flash(message, category)
+    return redirect(url_for("user.show", user_id=user.id), 303)
+
+
+@bp.post("/<int:user_id>/block")
+@login_required
+@admin_required
+def block(user_id: int) -> Response:
+    user = get_user(user_id) or abort(404)
+    try:
+        block_user(user, signed_in_user())
+    except UserError:
+        return back_to(user, "Себе заблокувати не можна.", "error")
+    return back_to(user, "Користувача заблоковано, його сесії завершено.")
+
+
+@bp.post("/<int:user_id>/unblock")
+@login_required
+@admin_required
+def unblock(user_id: int) -> Response:
+    user = get_user(user_id) or abort(404)
+    unblock_user(user, signed_in_user())
+    return back_to(user, "Користувача розблоковано.")
+
+
+@bp.post("/<int:user_id>/invite")
+@login_required
+@admin_required
+def invite(user_id: int) -> Response:
+    user = get_user(user_id) or abort(404)
+    try:
+        raw = reissue_invite(user, admin=signed_in_user())
+    except UserError:  # already has a password: needs a password link instead
+        return back_to(user, WRONG_LINK, "error")
+    return link_page(user, raw, TokenPurpose.INVITE, f"Нове запрошення для {user.name}")
+
+
+@bp.post("/<int:user_id>/reset-link")
+@login_required
+@admin_required
+def reset_link(user_id: int) -> Response:
+    user = get_user(user_id) or abort(404)
+    try:
+        raw = issue_password_reset(user, admin=signed_in_user())
+    except UserError:  # no password yet: needs an invitation instead
+        return back_to(user, WRONG_LINK, "error")
+    return link_page(user, raw, TokenPurpose.PASSWORD_RESET, f"Посилання для нового пароля {user.name}")

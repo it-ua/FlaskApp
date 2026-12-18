@@ -73,23 +73,29 @@ def create_user(name: str, email: str, role: Role = Role.USER, admin: User | Non
     return user, raw
 
 
-def reissue_invite(user: User) -> str:
-    """A new invitation (the previous one stops working), for a user who has not set a password yet."""
+def reissue_invite(user: User, admin: User | None = None) -> str:
+    """A new invitation (the previous one stops working), for a user who has not set a password yet.
+
+    admin: who issues it, for the log; none from the command line.
+    """
     if user.is_activated:
         raise UserError("user is already activated")
     raw = Token.issue(user, TokenPurpose.INVITE)
     db.session.commit()
-    log.info("invitation_issued", user_id=user.id)
+    log.info("invitation_issued", admin_id=admin.id if admin else None, user_id=user.id)
     return raw
 
 
-def issue_password_reset(user: User) -> str:
-    """A password reset link token (the previous one stops working). The password stays until the link is used."""
+def issue_password_reset(user: User, admin: User | None = None) -> str:
+    """A password reset link token (the previous one stops working). The password stays until the link is used.
+
+    admin: who issues it, for the log; none from the command line.
+    """
     if not user.is_activated:
         raise UserError("user has no password yet: use `flask users invite`")
     raw = Token.issue(user, TokenPurpose.PASSWORD_RESET)
     db.session.commit()
-    log.info("password_reset_issued", user_id=user.id)
+    log.info("password_reset_issued", admin_id=admin.id if admin else None, user_id=user.id)
     return raw
 
 
@@ -200,6 +206,25 @@ def update_user(user: User, name: str, email: str, role: Role, admin: User) -> l
         raise UserError("name or email is already taken") from error
     log.info("user_updated", admin_id=admin.id, user_id=user.id, fields=changed)
     return changed
+
+
+# --- blocking ---
+
+
+def block_user(user: User, admin: User) -> None:
+    """The user cannot sign in, and every session ends. Links stay: they only set a password."""
+    if user.id == admin.id:
+        raise UserError("you cannot block yourself")
+    user.is_blocked = True
+    user.end_all_sessions()
+    db.session.commit()
+    log.info("user_blocked", admin_id=admin.id, user_id=user.id)
+
+
+def unblock_user(user: User, admin: User) -> None:
+    user.is_blocked = False
+    db.session.commit()
+    log.info("user_unblocked", admin_id=admin.id, user_id=user.id)
 
 
 # --- deletion ---
