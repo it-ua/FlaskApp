@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from app.extensions import db
 from app.models import Role, Token, TokenPurpose, User
 from app.models.base import utcnow
+from app.models.user import include_deleted
 from app.schemas.user import UserListQuery
 
 log = structlog.get_logger("app.users")
@@ -99,18 +100,25 @@ def issue_password_reset(user: User, admin: User | None = None) -> str:
     return raw
 
 
-def list_users(query: UserListQuery, per_page: int) -> Pagination:
+def list_users(query: UserListQuery, per_page: int, deleted: bool = False) -> Pagination:
     """One page of users sorted by login; `query.q` is part of the login or email (% and _ match themselves).
+
+    deleted: list only the deleted users instead of the present ones.
 
     A page past the end aborts with 404 (db.paginate's error_out); the first page always exists.
     """
     statement = select(User).order_by(User.name)
+    if deleted:
+        statement = statement.where(User.deleted_at.is_not(None))
     if query.q:
         search = query.q.lower()  # names and emails are stored in lower case
         statement = statement.where(
             or_(User.name.contains(search, autoescape=True), User.email.contains(search, autoescape=True))
         )
-    return db.paginate(statement, page=query.page, per_page=per_page)
+    if not deleted:
+        return db.paginate(statement, page=query.page, per_page=per_page)
+    with include_deleted():  # both queries of db.paginate: the page and the count
+        return db.paginate(statement, page=query.page, per_page=per_page)
 
 
 # --- dashboard ---

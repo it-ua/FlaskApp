@@ -1,9 +1,14 @@
+{#
+  User list: present users (user.index) or deleted ones (user.deleted), chosen by the tabs.
+  Deleted users have no page: their rows offer only restoring.
+#}
 {% extends "layouts/app.html" %}
 {% from "macros/avatar.html" import avatar %}
 {% from "macros/icon.html" import icon %}
 {% from "macros/pagination.html" import pagination %}
 {% from "macros/user.html" import role_label, status_badge %}
-{% block title %}Користувачі · {{ config.APP_NAME }}{% endblock %}
+{% set endpoint = "user.deleted" if deleted else "user.index" %}
+{% block title %}{{ "Видалені користувачі" if deleted else "Користувачі" }} · {{ config.APP_NAME }}{% endblock %}
 {% block heading %}Користувачі{% endblock %}
 {% block actions %}
   <a href="{{ url_for('user.create') }}" class="btn btn-primary btn-sm">
@@ -12,19 +17,25 @@
 {% endblock %}
 {% block content %}
   <div class="rounded-box border border-base-300 bg-base-100">
-    {#
-      Without JS the form reloads the page (Enter submits it). With htmx the field searches while typing: GET
-      with its own value only (so back to page 1), the list taken from the full page, the URL pushed into history.
-    #}
-    <form method="get" action="{{ url_for('user.index') }}" role="search" class="border-b border-base-300 p-4">
-      <label class="input w-full sm:max-w-xs">
-        {{ icon("magnifying-glass", "size-4 opacity-50") }}
-        <input type="search" name="q" value="{{ query.q }}" maxlength="254" class="grow"
-               placeholder="Логін або email" aria-label="Пошук за логіном або email"
-               hx-get="{{ url_for('user.index') }}" hx-trigger="input changed delay:300ms, search"
-               hx-target="#user-list" hx-select="#user-list" hx-swap="outerHTML" hx-push-url="true">
-      </label>
-    </form>
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 p-4">
+      <nav aria-label="Відбір користувачів" class="tabs tabs-box tabs-sm">
+        <a href="{{ url_for('user.index') }}" class="tab{{ ' tab-active' if not deleted }}"{% if not deleted %} aria-current="page"{% endif %}>Усі</a>
+        <a href="{{ url_for('user.deleted') }}" class="tab{{ ' tab-active' if deleted }}"{% if deleted %} aria-current="page"{% endif %}>Видалені</a>
+      </nav>
+      {#
+        Without JS the form reloads the page (Enter submits it). With htmx the field searches while typing: GET
+        with its own value only (so back to page 1), the list taken from the full page, the URL pushed into history.
+      #}
+      <form method="get" action="{{ url_for(endpoint) }}" role="search" class="w-full sm:w-auto">
+        <label class="input w-full sm:w-72">
+          {{ icon("magnifying-glass", "size-4 opacity-50") }}
+          <input type="search" name="q" value="{{ query.q }}" maxlength="254" class="grow"
+                 placeholder="Логін або email" aria-label="Пошук за логіном або email"
+                 hx-get="{{ url_for(endpoint) }}" hx-trigger="input changed delay:300ms, search"
+                 hx-target="#user-list" hx-select="#user-list" hx-swap="outerHTML" hx-push-url="true">
+        </label>
+      </form>
+    </div>
 
     <div id="user-list">
       {% if users.total %}
@@ -33,9 +44,14 @@
             <thead>
               <tr>
                 <th>Користувач</th>
-                <th class="hidden sm:table-cell">Роль</th>
-                <th>Стан</th>
-                <th class="hidden md:table-cell">Останній вхід</th>
+                <th class="hidden {{ 'md:table-cell' if deleted else 'sm:table-cell' }}">Роль</th>
+                {% if deleted %}
+                  <th class="hidden sm:table-cell">Видалено</th>
+                  <th><span class="sr-only">Дії</span></th>
+                {% else %}
+                  <th>Стан</th>
+                  <th class="hidden md:table-cell">Останній вхід</th>
+                {% endif %}
               </tr>
             </thead>
             <tbody>
@@ -46,14 +62,28 @@
                     <div class="flex items-center gap-3">
                       {{ avatar(user, "w-9") }}
                       <div class="min-w-0">
-                        <p class="truncate font-medium"><a href="{{ url_for('user.show', user_id=user.id) }}" class="link link-hover">{{ user.name }}</a></p>
+                        {% if deleted %}
+                          <p class="truncate font-medium">{{ user.name }}</p>
+                        {% else %}
+                          <p class="truncate font-medium"><a href="{{ url_for('user.show', user_id=user.id) }}" class="link link-hover">{{ user.name }}</a></p>
+                        {% endif %}
                         <p class="truncate text-sm text-base-content/60">{{ user.email }}</p>
                       </div>
                     </div>
                   </td>
-                  <td class="hidden sm:table-cell">{{ role_label(user) }}</td>
-                  <td>{{ status_badge(user) }}</td>
-                  <td class="hidden whitespace-nowrap tabular-nums text-base-content/70 md:table-cell">{{ user.last_login_at | local_datetime }}</td>
+                  <td class="hidden {{ 'md:table-cell' if deleted else 'sm:table-cell' }}">{{ role_label(user) }}</td>
+                  {% if deleted %}
+                    <td class="hidden whitespace-nowrap tabular-nums text-base-content/70 sm:table-cell">{{ user.deleted_at | local_datetime }}</td>
+                    <td>
+                      <form method="post" action="{{ url_for('user.restore', user_id=user.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-sm">{{ icon("arrow-uturn-left", "size-4") }}<span class="sr-only sm:not-sr-only">Відновити</span></button>
+                      </form>
+                    </td>
+                  {% else %}
+                    <td>{{ status_badge(user) }}</td>
+                    <td class="hidden whitespace-nowrap tabular-nums text-base-content/70 md:table-cell">{{ user.last_login_at | local_datetime }}</td>
+                  {% endif %}
                 </tr>
               {% endfor %}
             </tbody>
@@ -61,7 +91,11 @@
         </div>
         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 px-4 py-3">
           <p class="text-sm text-base-content/60">Показано {{ users.first }}–{{ users.last }} з {{ users.total }}</p>
-          {{ pagination(users, "user.index", {"q": query.q} if query.q else {}) }}
+          {{ pagination(users, endpoint, {"q": query.q} if query.q else {}) }}
+        </div>
+      {% elif deleted and not query.q %}
+        <div class="flex flex-col items-center gap-2 px-4 py-16 text-center">
+          <p class="font-medium">Видалених користувачів немає</p>
         </div>
       {% else %}
         <div class="flex flex-col items-center gap-2 px-4 py-16 text-center">

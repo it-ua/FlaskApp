@@ -83,6 +83,14 @@
                     "Користувач не зможе входити, усі його сесії завершаться.",
                     "Заблокувати", "no-symbol", "btn btn-sm btn-error btn-outline") }}
         {% endif %}
+        {# Deleting asks for confirmation on its own page, so here it is a link #}
+        <div class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div class="min-w-0">
+            <p class="font-medium">Видалення</p>
+            <p class="text-sm text-base-content/60">Користувач зникне зі списків; відновити можна зі списку видалених.</p>
+          </div>
+          <a href="{{ url_for('user.delete', user_id=user.id) }}" class="btn btn-sm btn-error btn-outline shrink-0">{{ icon("trash", "size-4") }}Видалити</a>
+        </div>
       {% endif %}
     </div>
   </section>

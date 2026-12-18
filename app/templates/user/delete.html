@@ -1,0 +1,31 @@
+{# Confirmation before deleting: a page with a POST form, so it works without JS #}
+{% extends "layouts/app.html" %}
+{% from "macros/icon.html" import icon %}
+{% block title %}Видалення {{ user.name }} · Користувачі · {{ config.APP_NAME }}{% endblock %}
+{% block heading %}{{ user.name }}{% endblock %}
+{% block content %}
+  <nav aria-label="Ланцюжок навігації" class="breadcrumbs mb-4 text-sm">
+    <ul>
+      <li><a href="{{ url_for('user.index') }}">Користувачі</a></li>
+      <li><a href="{{ url_for('user.show', user_id=user.id) }}">{{ user.name }}</a></li>
+      <li><span aria-current="page">Видалення</span></li>
+    </ul>
+  </nav>
+
+  <div class="card max-w-lg border border-base-300 bg-base-100">
+    <div class="card-body gap-4">
+      <h2 class="card-title">Видалити користувача {{ user.name }}?</h2>
+      <ul class="list-disc space-y-1 pl-5 text-sm text-base-content/70">
+        <li>Користувач зникне зі списків і не зможе входити.</li>
+        <li>Його сесії й видані посилання перестануть працювати.</li>
+        <li>Логін і email стануть вільними для інших.</li>
+        <li>Відновити можна зі списку видалених, якщо логін і email ще ніхто не зайняв.</li>
+      </ul>
+      <form method="post" action="{{ url_for('user.delete', user_id=user.id) }}" class="mt-2 flex gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-error">{{ icon("trash", "size-4") }}Видалити</button>
+        <a href="{{ url_for('user.show', user_id=user.id) }}" class="btn btn-ghost">Скасувати</a>
+      </form>
+    </div>
+  </div>
+{% endblock %}

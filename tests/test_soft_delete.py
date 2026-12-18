@@ -7,7 +7,7 @@ from structlog.testing import capture_logs
 
 from app.extensions import db
 from app.models import Role, Token, TokenPurpose, User
-from app.models.user import load_user
+from app.models.user import include_deleted, load_user
 from app.services.auth import LoginResult, authenticate, link_user
 from app.services.user import (
     UserError,
@@ -137,3 +137,10 @@ def test_deletion_and_restore_are_logged_with_ids_only(admin: User):
     events = [(log["event"], log["admin_id"], log["user_id"]) for log in logs]
     assert events == [("user_deleted", admin.id, user_id), ("user_restored", admin.id, user_id)]
     assert "ann" not in str(logs)
+
+
+def test_include_deleted_covers_a_whole_block_and_ends_with_it(admin: User):
+    delete_user(add("ann"), admin)
+    with include_deleted():
+        assert db.session.scalar(select(func.count()).select_from(select(User).subquery())) == 2
+    assert db.session.scalar(select(func.count()).select_from(select(User).subquery())) == 1

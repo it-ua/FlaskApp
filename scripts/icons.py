@@ -16,6 +16,7 @@ from pathlib import Path
 HEROICONS_VERSION = "2.2.0"
 ICONS = [
     "arrow-right-start-on-rectangle",  # sign out
+    "arrow-uturn-left",  # restore
     "bars-3",  # open the sidebar on mobile
     "check",  # copied
     "check-circle",
@@ -34,6 +35,7 @@ ICONS = [
     "pencil-square",  # edit
     "shield-check",
     "squares-2x2",
+    "trash",  # delete
     "user-circle",
     "user-plus",
     "users",

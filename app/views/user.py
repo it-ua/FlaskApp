@@ -1,4 +1,4 @@
-"""User management for administrators: list, user page, new user, editing, blocking, password links."""
+"""User management for administrators: lists, user page, new user, editing, blocking, links, deleting."""
 
 import structlog
 from flask import (
@@ -25,10 +25,13 @@ from app.services.user import (
     UserError,
     block_user,
     create_user,
+    delete_user,
+    deleted_user,
     get_user,
     issue_password_reset,
     list_users,
     reissue_invite,
+    restore_user,
     unblock_user,
     update_user,
 )
@@ -62,12 +65,23 @@ bp = Blueprint("user", __name__, url_prefix="/users")
 @login_required
 @admin_required
 def index() -> str:
+    return user_list(deleted=False)
+
+
+@bp.get("/deleted")
+@login_required
+@admin_required
+def deleted() -> str:
+    return user_list(deleted=True)
+
+
+def user_list(deleted: bool) -> str:
     try:
         query = UserListQuery.model_validate(request.args.to_dict())
     except ValidationError:
         abort(400)
-    users = list_users(query, current_app.config["ITEMS_PER_PAGE"])
-    return render_template("user/index.html", users=users, query=query)
+    users = list_users(query, current_app.config["ITEMS_PER_PAGE"], deleted=deleted)
+    return render_template("user/index.html", users=users, query=query, deleted=deleted)
 
 
 @bp.get("/<int:user_id>")
@@ -192,3 +206,35 @@ def reset_link(user_id: int) -> Response:
     except UserError:  # no password yet: needs an invitation instead
         return back_to(user, WRONG_LINK, "error")
     return link_page(user, raw, TokenPurpose.PASSWORD_RESET, f"Посилання для нового пароля {user.name}")
+
+
+# --- deleting and restoring ---
+
+
+@bp.route("/<int:user_id>/delete", methods=["GET", "POST"])
+@login_required
+@admin_required
+def delete(user_id: int) -> Response | str:
+    """GET asks for confirmation, POST deletes."""
+    user = get_user(user_id) or abort(404)
+    admin = signed_in_user()
+    if user.id == admin.id:
+        return back_to(user, "Себе видалити не можна.", "error")
+    if request.method == "GET":
+        return render_template("user/delete.html", user=user)
+    delete_user(user, admin)
+    flash(f"Користувача {user.name} видалено.", "success")
+    return redirect(url_for("user.index"), 303)
+
+
+@bp.post("/<int:user_id>/restore")
+@login_required
+@admin_required
+def restore(user_id: int) -> Response:
+    user = deleted_user(user_id) or abort(404)
+    try:
+        restore_user(user.id, signed_in_user())
+    except UserError:
+        flash(f"Не вдалося відновити {user.name}: логін або email уже зайнятий.", "error")
+        return redirect(url_for("user.deleted"), 303)
+    return back_to(user, "Користувача відновлено.")

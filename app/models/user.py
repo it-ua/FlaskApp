@@ -1,6 +1,8 @@
 """User account: login name and email, role, password, state, sessions, soft deletion."""
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -171,9 +173,23 @@ for _column in (User.name, User.email):
     )
 
 
+@contextmanager
+def include_deleted() -> Iterator[None]:
+    """Show deleted users to every query of the block, also to those a library builds (e.g. the count of
+    db.paginate, which wraps the statement in a subquery and so loses its execution options).
+    """
+    before = db.session.info.get("include_deleted", False)
+    db.session.info["include_deleted"] = True
+    try:
+        yield
+    finally:
+        db.session.info["include_deleted"] = before
+
+
 @event.listens_for(Session, "do_orm_execute")
 def _hide_deleted_users(state: ORMExecuteState) -> None:
-    """Leave deleted users out of every ORM SELECT; ask for them with execution_options(include_deleted=True).
+    """Leave deleted users out of every ORM SELECT; ask for them with execution_options(include_deleted=True)
+    or, for a whole block, with include_deleted().
 
     The "soft delete" recipe of the SQLAlchemy documentation (with_loader_criteria in do_orm_execute).
     """
@@ -182,6 +198,7 @@ def _hide_deleted_users(state: ORMExecuteState) -> None:
         and not state.is_column_load
         and not state.is_relationship_load
         and not state.execution_options.get("include_deleted", False)
+        and not state.session.info.get("include_deleted", False)
     ):
         state.statement = state.statement.options(
             with_loader_criteria(User, User.deleted_at.is_(None), include_aliases=True)
